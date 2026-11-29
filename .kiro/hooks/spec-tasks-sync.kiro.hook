@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "name": "Sync spec tasks on source changes",
+  "description": "When a new source file is created, ask the agent to record it in tasks.md and structure.md.",
+  "version": "1",
+  "when": {
+    "type": "fileCreated",
+    "patterns": ["app/**/*.ts", "app/**/*.tsx", "components/**/*.tsx", "hooks/**/*.ts", "lib/**/*.ts"]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "A new source file was created. Add it to the tree in .kiro/steering/structure.md and, if it implements a requirement, add a task marked [x] that names the exact file in .kiro/specs/necrocode-exorcist/tasks.md. Leave a task as [ ] if the behavior is not implemented. Do not change application code."
+  }
+}

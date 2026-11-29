@@ -42,7 +42,7 @@
 
 <br/>
 
-[**⚡ Quick Start**](#-quick-start) &nbsp;·&nbsp; [**🧪 Test the App**](#-how-to-test-the-running-app) &nbsp;·&nbsp; [**🧠 How It Works**](#️-architectural-overview) &nbsp;·&nbsp; [**🏆 Submission**](docs/DEVPOST.md)
+[**⚡ Quick Start**](#-quick-start) &nbsp;·&nbsp; [**🧪 Test the App**](#-how-to-test-the-running-app) &nbsp;·&nbsp; [**🧠 How It Works**](#️-architectural-overview) &nbsp;·&nbsp; [**🏆 Submission**](DEVPOST_SUBMISSION.md)
 
 </div>
 
@@ -53,9 +53,9 @@
 > ### 🔮 _What is NecroCode?_
 >
 > A cinematic **3D horror cyber-gothic exorcist studio** wrapped around a
-> **real static-analysis engine**. Paste or upload JavaScript/TypeScript for
-> deterministic repairs, or any of **29 supported runtimes** for live AI repair
-> and sandbox execution. Add an optional **ritual directive**, then watch a WebGL
+> **real static-analysis engine**. Paste, upload, or summon from GitHub code in
+> any of **31 supported languages** for deterministic repairs, optional live AI
+> repair, and sandbox execution. Add an optional **ritual directive**, then watch a WebGL
 > ritual graph react as the server streams every corruption it finds, every safe
 > counter-sigil it applies, and the purified artifact.
 
@@ -68,8 +68,8 @@
 No fake progress. The scanner reads the actual snippet, the fixes are applied by
 a deterministic engine, and the result is streamed over **Server-Sent Events**.
 Bring your own Gemini, Groq, or OpenRouter key and the route can add a live model
-rewrite; if every provider fails, the deterministic safety net still completes
-the rite. The 3D layer is synchronized 1:1 with those real events. The horror is
+rewrite, which the deterministic engine then re-scans; if every provider fails,
+the deterministic safety net still completes the rite. The 3D layer is synchronized 1:1 with those real events. The horror is
 the costume; the analysis is real.
 
 ---
@@ -107,7 +107,7 @@ the costume; the analysis is real.
 
 ### 🕯️ Interactive 3D Ritual Graph
 Four glowing WebGL seals orbit a central polyhedron/skull relic. Drag to orbit,
-click a seal to open an X-Ray HUD with the active engine, stage time in ms,
+click a seal to open a detail popup with the active engine, stage time in ms,
 severity breakdown, and status, then watch real SSE `nodeStatus` events light
 each stage in sequence.
 
@@ -115,8 +115,9 @@ each stage in sequence.
     <td width="33%" valign="top">
 
 ### 🔬 Real Bug Hunting
-A server-side engine masks strings/comments, checks syntax seals, and hunts loose
-equality, off-by-one loops, memory leaks, empty catches, leaked secrets, and more.
+A server-side engine masks strings/comments, checks bracket and string seals, and
+hunts division by zero, off-by-one loops, unbounded loops, empty catches, leaked
+secrets, and language-specific traps across 31 languages.
 
 </td>
     <td width="33%" valign="top">
@@ -140,7 +141,7 @@ The central relic pulses **crimson** while corruption is present, channels
 
 ### 👻 Grimoire Terminal
 A translucent terminal streams color-coded logs, exposes the corruption report,
-and offers `TERMINAL` / `SPECTRAL DIFF` tabs, one-click copy/download of the
+and offers `Logs` / `Diff` / `Sandbox` tabs, one-click copy/download of the
 full purified artifact, an isolated `TEST SANDBOX`, and an exportable Markdown
 exorcism autopsy report.
 
@@ -171,7 +172,7 @@ soundtrack.
 
 ### 🌫️ Cinematic Horror FX
 Fixed full-screen WebGL embers, drifting fog, a giant wireframe relic, CRT
-scanlines, vignette, rune borders, and glassmorphism panels.
+scanlines, vignette, crimson corner sigils, and obsidian glass docks.
 
 </td>
     <td width="33%" valign="top">
@@ -195,11 +196,11 @@ badge shows `LIVE AI ENGINE` / `BUILTIN SAFETY NET` for the active or last run.
     <td width="33%" valign="top">
 
 ### 🧪 Isolated Sandbox
-**TEST SANDBOX** runs purified JavaScript locally in a Blob-backed Web Worker with
-a strict 2-second limit. Every other language is compiled and executed by the
-remote Paiza.IO pyre with a 25-second client deadline. Both paths capture stdout,
-stderr, compile output, exit code, duration, and runtime errors. The panel marks
-each run `LOCAL` or `REMOTE` so the execution boundary is always visible.
+**TEST SANDBOX** runs JavaScript, TypeScript and TSX in a sealed Blob Web Worker
+(5-second limit), Python in Pyodide (remote fallback), and SQL in an in-browser
+engine. Every other language goes through Wandbox, Paiza.IO, Piston, then a local
+toolchain. Output is always real; offline with no toolchain it says so. The panel
+marks each run `local` or `remote`.
 
 </td>
     <td width="33%" valign="top">
@@ -219,38 +220,39 @@ storage.
 
 No `.env`, database, texture, or 3D model is required, and the deterministic
 safety net needs no network call. The optional BYOK keys are stored only in your
-browser and sent only to this app's own SSE route. **JavaScript sandbox runs stay
-in the browser.** TypeScript and every other runtime are executed by the public
-Paiza.IO guest runner, so that code leaves this app and is sent to Paiza.IO; the
-UI warns you before the first remote run. The only bundled audio asset is the
-local horror BGM; SFX are synthesized.
+browser and sent only to this app's own routes. **JavaScript, TypeScript, TSX,
+SQL and (usually) Python sandbox runs stay in the browser.** Every other runtime is
+executed by public cloud compilers (Wandbox, Paiza.IO, Piston), so that code leaves
+this app; the Sandbox tab shows a `remote` badge, so do not paste secrets. The only
+bundled audio asset is the local horror BGM; SFX are synthesized.
 
 ---
 
 ## 🧪 Multi-Language Sandbox
 
-The runtime selector beside the artifact filename chooses how the purified code
-is executed. The choice is independent from the static-analyzer language: the
-builtin scanner only understands JavaScript / TypeScript / TSX, while the live
-engine and the sandbox can handle the full runner set.
+The runtime selector beside the artifact filename chooses how the code is executed.
+All 31 languages are also understood by the built-in analyzer, so the selector and
+the engine always agree.
 
 | Execution | Runtimes |
-| :--- | :--- |
-| 🔒 **Local Web Worker** | JavaScript — 2-second kill switch, sealed network globals, stdout/return capture |
-| ☁️ **Remote Paiza.IO runner** | TypeScript, TSX, Python 3, Java, C, C++, C#, Go, Rust, Ruby, PHP, Kotlin, Swift, Scala, Haskell, Elixir, F#, D, Perl, R, Bash, SQL (MySQL), Scheme, Common Lisp, Visual Basic, Objective-C, CoffeeScript, COBOL |
+| :--- | --- |
+| 🔒 **Browser Web Worker** | JavaScript, TypeScript, TSX (sucrase transpile). 5-second kill switch, `fetch`/`XMLHttpRequest`/`WebSocket`/`EventSource` sealed |
+| 🐍 **Pyodide Worker** | Python. Loads from `/pyodide/pyodide.js`, then jsDelivr 0.27.7, then 0.26.4; on failure or after 5 s it falls back to the remote path |
+| 🗃️ **In-browser SQL** | SQL (`CREATE TABLE`, `INSERT`, `UPDATE`, `DELETE`, `SELECT` with `WHERE` / `ORDER BY`) |
+| ☁️ **Remote chain** | Java, C, C++, C#, Go, Rust, Ruby, PHP, Kotlin, Swift, Scala, Haskell, Elixir, F#, D, Perl, R, Bash, Scheme, Common Lisp, Visual Basic, Objective-C, CoffeeScript, COBOL, PowerShell, Lua |
 
-The remote path goes through `POST /api/run`, which accepts only the curated
-language allowlist, caps source at **24,000 chars**, polls for up to **20 seconds**
-server-side, and returns normalized stdout, stderr, build output, exit code,
-duration, and memory. The browser adds a **25-second** deadline and labels the
-panel `REMOTE`. TypeScript is compiled remotely; TSX / JSX components may still
-need a bundler or a plain TS reproduction. Java expects a public `Main` class.
+The remote path goes through `POST /api/run`. It tries **Wandbox**, then **Paiza.IO**,
+then **Piston**, then a **host toolchain** found in `PATH` (temporary directory, 5 s
+per step). It stops at the first provider that actually ran the code, so a real
+compile or runtime error is shown verbatim. If everything is unreachable it returns
+`[OFFLINE COMPILER NOT INSTALLED] ...` instead of inventing output. Limits: 24,000
+characters of source and output, 10 s per cloud request, 30 s client watchdog,
+120 retained terminal lines. Java expects a public class (`Main` by default).
 
-> **Privacy:** remote code leaves your browser and is sent to Paiza.IO. Do not
-> paste credentials, tokens, or private source. The public guest runner is
-> rate-limited and intended for demos. To use a registered key or a compatible
-> self-hosted endpoint, set `PAIZA_API_BASE` and `PAIZA_API_KEY` in the server
-> environment; neither value is ever exposed to the client.
+> **Privacy:** remote code leaves your browser and is sent to public compilers.
+> Do not paste credentials, tokens, or private source. Provider endpoints can be
+> overridden with `PAIZA_API_BASE`, `PAIZA_API_KEY`, `WANDBOX_API_BASE` and
+> `PISTON_API_BASE` in the server environment; none is exposed to the client.
 
 ---
 
@@ -291,7 +293,7 @@ run state.
 | `exorcism_reasoning` | Kiro Exorcism Reasoning | purple ring spin | neon green | crimson |
 | `clean_code_output` | Purified Output | purple transcription | neon green | crimson |
 
-Full visual covenant: [`.kiro/steering/3d-horror-rules.md`](.kiro/steering/3d-horror-rules.md).
+Full visual covenant: [`.kiro/steering/product.md`](.kiro/steering/product.md).
 
 ---
 
@@ -327,86 +329,77 @@ Full visual covenant: [`.kiro/steering/3d-horror-rules.md`](.kiro/steering/3d-ho
 The feature spec follows Kiro's three-file format in
 [`.kiro/specs/necrocode-exorcist/`](.kiro/specs/necrocode-exorcist/):
 
-- 📋 [`requirements.md`](.kiro/specs/necrocode-exorcist/requirements.md) — eight
-  requirements with user stories and EARS acceptance criteria (analyzer,
-  multi-LLM fallback, SSE stream, 3D Ritual Graph, Spectral Diff, sandbox,
-  adaptive audio, dashboard and judge tools).
+- 📋 [`requirements.md`](.kiro/specs/necrocode-exorcist/requirements.md) — fourteen
+  requirements in EARS notation (`WHEN … THE SYSTEM SHALL …`, `WHILE …`,
+  `IF … THEN …`): 3D Ritual Altar, 31-language hybrid engine, SSE stream, BYOK
+  live engine, Spectral Diff, exports, sandbox runner, runtime pre-flight, GitHub
+  summoning, history, audio, accessibility, Kiro artifacts, and the not-yet-built
+  `// summon kiro` easter egg.
 - 🧊 [`design.md`](.kiro/specs/necrocode-exorcist/design.md) — architecture,
-  SSE phase → UI label and aura mapping, component interfaces, fallback
-  pipeline, sandbox, audio, and error handling.
-- ✅ [`tasks.md`](.kiro/specs/necrocode-exorcist/tasks.md) — implementation
-  checklist linked to requirement IDs. Open items (automated tests) stay
-  unchecked.
+  data-flow pipelines, TypeScript interfaces, fallback chains, the anti-hang
+  budget, and 18 correctness properties mapped to files.
+- ✅ [`tasks.md`](.kiro/specs/necrocode-exorcist/tasks.md) — chronological epics;
+  `[x]` only where the code exists, with open work in the last epic.
 
 Earlier single-file specs are archived in [`docs/spec-history/`](docs/spec-history/).
 
 ### 🧭 Steering Docs — _the guardrails_
 
-🧭 [`.kiro/steering/3d-horror-rules.md`](.kiro/steering/3d-horror-rules.md) locks
-the 3D palette, scene architecture, performance rules, interaction contract, and
-SSR/WebGL safety rules.
-
-🧭 [`.kiro/steering/horror-rules.md`](.kiro/steering/horror-rules.md) is the
-authoritative horror covenant: palette, fog/scanline/rune/glass primitives,
-three-pane layout, analyzer contract, SSE contract, and zero-error build rule.
+- 🧭 [`product.md`](.kiro/steering/product.md) — mission, product behavior, zero-hallucination invariants, gothic palette and typography, aura machine, 3D altar rules, audio.
+- 🧭 [`tech.md`](.kiro/steering/tech.md) — stack, quality gate, runtime rules, engine and anti-hang invariants, sandbox and GitHub rules, known gaps.
+- 🧭 [`structure.md`](.kiro/steering/structure.md) — file map, module boundaries, naming, how to add a runtime.
 
 ### 🪝 Agent Hooks — _the triggers_
 
-Hooks use Kiro's v1 JSON hook format (`version`, `hooks[]` with `trigger`,
-`matcher`, `action`):
+Hooks are `.kiro.hook` JSON files in [`.kiro/hooks/`](.kiro/hooks/):
 
-- 🪝 [`lint-typecheck-on-save.json`](.kiro/hooks/lint-typecheck-on-save.json) —
-  after the agent saves a `.ts`/`.tsx` file, runs `npm run lint && npx tsc --noEmit`.
-- 🪝 [`sse-contract-sync.json`](.kiro/hooks/sse-contract-sync.json) — after
-  `lib/types.ts`, `lib/aura.ts`, or the phase-label maps change, asks the agent
-  to update the SSE-to-3D mapping in `design.md`.
+- 🪝 `lint-typecheck-on-save.kiro.hook` — on edit of a TS/TSX file, runs `npm run lint && npx tsc --noEmit`.
+- 🪝 `sse-contract-sync.kiro.hook` — when the SSE contract, aura map, stream script or phase labels change, asks the agent to re-sync the spec.
+- 🪝 `runner-invariants-sync.kiro.hook` — when runner, language registry, GitHub or live-engine files change, asks the agent to re-check limits and counts in the docs.
+- 🪝 `spec-tasks-sync.kiro.hook` — when a new source file is created, asks the agent to record it in `structure.md` and `tasks.md`.
 
 ### 🔁 Runtime Flow
 
 | # | Step |
 | :---: | --- |
-| 1️⃣ | User pastes/uploads a **JS/TS artifact** for deterministic scanning, or selects another runtime for live repair + sandbox execution; optionally adds a **RITUAL DIRECTIVE**, and clicks **EXORCISE CODE**. |
+| 1️⃣ | User pastes, uploads, or summons an artifact in any of 31 languages, optionally adds a **RITUAL DIRECTIVE**, and clicks **EXORCISE CODE**. |
 | 2️⃣ | `lib/useAgentStream.ts` opens a **POST** `fetch` stream to `/api/agent/stream` with `{ code, directive, language }` and any `x-necro-*-key` sigil headers, then parses SSE frames. |
-| 3️⃣ | For JS/TS/TSX, the route calls `exorciseCode()` from `lib/analyzer.ts` first (masking, detection, safe fixes). For other languages it emits an honest pass-through because the builtin rules are JS/TS-only. If sigils exist, it tries Gemini → Groq → OpenRouter with an 8-second timeout each, re-analyzes JS/TS output, and otherwise keeps the deterministic result. |
+| 3️⃣ | For every language the route calls `exorciseArtifact()` from `lib/exorcist.ts` first (masking, detection, edit-based safe fixes). If sigils exist, it tries Gemini → Groq → OpenRouter with an 8-second timeout each, validates the rewrite, re-scans it with the built-in engine, and otherwise keeps the deterministic result. |
 | 4️⃣ | Each event advances progress, flips a 3D seal `pending → active → done/error`, moves the aura, appends a terminal line, and fires an optional Web Audio blip. |
-| 5️⃣ | The final event carries `summary`, `engine`, and `finalCode`; the terminal can copy/download the **full** artifact, export the autopsy, run it in the local JS worker or the remote 28-runtime proxy, and the finished run is saved to the last-10 history drawer. |
+| 5️⃣ | The final event carries `summary`, `engine`, and `finalCode`; the terminal can copy/download the **full** artifact, export the autopsy, run it in the browser workers or the remote runner chain, and the finished run is saved to the last-10 history drawer. |
 
 ---
 
 ## 🔬 Exorcism Rules
 
-| Rule | Severity | Auto-fix |
-| --- | :---: | --- |
-| Loose equality `==` / `!=` (skips `== null`) | warning | → `===` / `!==` |
-| Legacy `var` | info | → `let` |
-| `debugger;` | warning | removed |
-| `eval(...)` | critical | reported only |
-| `parseInt(x)` without radix | warning | → `parseInt(x, 10)` |
-| `i <= array.length` off-by-one | critical | → `<` |
-| Infinite `while (true)` / `while (1)` | critical | → bounded 1000-iteration `for` loop |
-| Assignment inside `if (x = y)` | critical | → `===` |
-| Empty `catch {}` | warning | logs the error |
-| `throw "string"` | warning | → `throw new Error(...)` |
-| Hardcoded API key/secret/token | critical | secret blanked |
-| `.innerHTML =` | warning | → `.textContent =` |
-| `document.write(...)` | critical | reported only |
-| `with (...)` | critical | reported only |
-| Blocking `alert(...)` | info | reported only |
-| `NaN` comparison | warning | → `Number.isNaN(...)` |
-| `setInterval` without `clearInterval` | warning | reported only |
-| `TODO` / `FIXME` / `HACK` | info | reported only |
-| `console.log/debug/info` residue | info | standalone lines commented |
-| Unclosed `{` code block | critical | sealed at end of snippet |
-| Unterminated string / unclosed `(` or `[` | critical | reported only |
+Analysis is regex plus a masking tokenizer plus bracket stacks (no AST). Strings
+and comments are blanked before matching, so rules never fire inside them.
 
-Unsafe findings are **reported but never guessed at** — the engine only rewrites
-when the intent is unambiguous.
+| Family | Examples (rule ids) | Auto-fix |
+| --- | --- | --- |
+| Syntax | `unterminated-string`, `stray-closer`, `mismatched-bracket`, `unclosed-bracket` | only a missing `{` is sealed at end of file |
+| Arithmetic | `division-by-zero` | literal `0` divisor → `1` plus a note |
+| Loops | `off-by-one-loop`, `array-index-out-of-bounds`, `py-range-len-off-by-one`, `infinite-while`, `empty-loop-body` | `<=` → `<`; loop guard that breaks after 10000 iterations |
+| Conditions | `assignment-in-condition`, `ruby-assignment-in-condition`, `loose-equality`, `py-boolean-comparison`, `nan-comparison`, `empty-if-body` | `=` → `==`/`===`, `==` → `===`, `is True`/`is False` |
+| Dangerous calls | `eval-invocation`, `document-write`, `with-statement`, `innerhtml-injection`, `debugger-residue`, `alert-ritual` | `eval` neutralised; others reported |
+| Secrets | `leaked-secret` | reported |
+| Errors | `empty-catch`, `py-bare-except`, `throw-string`, `undying-interval` | `except Exception as exc:` for Python; others reported |
+| Defaults and state | `py-mutable-default`, `legacy-var`, `parseint-radix` | `None` plus guard; `var` → `let` |
+| Language traps | `missing-return-zero` (C/C++), `leaked-allocation` (C++ `new[]`), `java-reference-equality`, `csharp-reference-equality`, `go-nil-map`, `rust-immutable-vec`, `rust-immutable-mutation`, `shell-unquoted-variable`, `sql-unbounded-mutation` | per-rule; unsafe cases reported only |
+| Markers | `cursed-marker` (`TODO`/`FIXME`/`HACK`) | reported |
+
+Unsafe findings are **reported but never guessed at**: the engine only rewrites
+when the intent is unambiguous, drops overlapping or out-of-range edits, and then
+re-scans. A fix counts as applied only if the re-scan no longer reports it. The
+**Code Health & Security Score** is `100 − 15·critical − 6·warning − 2·info`
+(clamped to 0–100).
 
 When BYOK sigils are configured, the deterministic scan runs first and its
-findings are passed to the live model as context. A successful live rewrite
-becomes the purified artifact and is re-analyzed for residual findings; any
-provider failure leaves the deterministic result untouched. The static rules
-above remain the always-available safety floor.
+findings are passed to the live model as context. A rewrite is accepted only if it
+is non-empty, has no placeholder text ("rest of code", `// ...`), keeps at least
+the original number of non-blank lines, and has balanced `{}` and `()` in
+brace-family languages. The accepted rewrite is then re-analyzed by the built-in
+engine. Any provider failure leaves the deterministic result untouched.
 
 ---
 
@@ -420,8 +413,8 @@ above remain the always-available safety floor.
 | 🧊 | **3D** | [Three.js](https://threejs.org) · [React Three Fiber](https://docs.pmnd.rs/react-three-fiber) · [Drei](https://github.com/pmndrs/drei) | Procedural WebGL ritual graph and atmosphere. |
 | 💫 | **Animation** | [Framer Motion 11](https://www.framer.com/motion/) | Log entries, panels, progress, micro-interactions. |
 | 🎯 | **Icons** | [lucide-react](https://lucide.dev) | Single icon source. |
-| 🧪 | **Analysis** | Deterministic TypeScript engine + optional BYOK live rewrite | Real findings with no network required; Gemini / Groq / OpenRouter add a live model pass when configured. |
-| 🧰 | **Sandbox** | Blob **Web Worker** + remote **Paiza.IO** proxy | JavaScript stays local with a 2-second hard timeout; 28 other runtimes run server-side with a 20-second deadline and normalized output. |
+| 🧪 | **Analysis** | Deterministic TypeScript engine (31 languages) + optional BYOK live rewrite | Real findings with no network required; Gemini / Groq / OpenRouter add a verified live model pass when configured. |
+| 🧰 | **Sandbox** | Blob **Web Worker**, **Pyodide**, in-browser SQL, and a **Wandbox → Paiza.IO → Piston → host** proxy | JS/TS/TSX run locally with a 5-second timeout; Python tries Pyodide first; other languages run server-side with a 10-second per-request deadline and normalized output. |
 | 🕰️ | **History** | Browser `localStorage` | Last 10 runs with one-click restoration; no server-side storage. |
 | 📡 | **Streaming** | **Server-Sent Events** | Live reasoning + code output. |
 | 🔊 | **Audio** | **HTML5 Audio + Web Audio API** | Bundled `/audio/horror-bgm.mp3` with adaptive volume + stereo-panned synthesized SFX. |
@@ -451,10 +444,10 @@ npm run build && npm start
 
 No `.env` or database is required. The crypt runs on deterministic analysis and
 procedural WebGL by default; optional Gemini / Groq / OpenRouter keys can be
-added in the browser through **API SIGILS** and are never committed. The public
-Paiza.IO guest runner powers non-JavaScript sandbox runs with zero setup; set
-`PAIZA_API_BASE` / `PAIZA_API_KEY` only if you have a registered or self-hosted
-runner. 🎉
+added in the browser through **API SIGILS** and are never committed. Public cloud
+compilers (Wandbox, Paiza.IO guest, Piston) power non-browser sandbox runs with
+zero setup; set `PAIZA_API_BASE` / `PAIZA_API_KEY` / `WANDBOX_API_BASE` /
+`PISTON_API_BASE` only if you have your own endpoints. 🎉
 
 ---
 
@@ -474,7 +467,7 @@ runner. 🎉
 4. Confirm the center **3D Ritual Graph** renders a central skull polyhedron and
    four seals: **Corrupted Code**, **Spectral Scanner**,
    **Kiro Exorcism Reasoning**, **Purified Output**.
-5. Drag inside the graph to orbit it. Click a seal — an X-Ray HUD appears with
+5. Drag inside the graph to orbit it. Click a seal — a detail popup appears with
    the active engine, stage execution time in ms, bug severity breakdown, and
    stage status. Click empty graph space to clear it.
 6. Toggle **HORROR BGM**, **3D AUDIO FX**, CRT, and fog in the header. BGM
@@ -492,16 +485,19 @@ runner. 🎉
    - **Kiro Exorcism Reasoning** activates, then the scanner clears.
    - **Purified Output** transcribes code and all seals + aura become **neon green**.
 3. The Grimoire terminal streams real logs and the purified code.
-4. Expected default summary: **10 cursed · 10 silenced · 0 residual**.
-5. Open the **SPECTRAL DIFF** tab in the Grimoire panel. The line-by-line view marks
+4. The summary counters at the bottom of the Grimoire panel show
+   **Cursed 8 · Silenced 8 · Residual 0** for the default artifact, with a green aura.
+5. Open the **Diff** tab in the Grimoire panel. The line-by-line view marks
    every removed original line in crimson `-` and every purified replacement in
    emerald `+`, with old/new line numbers.
-6. Click **COPY PURIFIED CODE**; the button switches to **Sigil copied**.
-7. Click **REPORT** to download `necrocode-exorcism-report.md` with the
-   timestamp, active engine, full findings, applied counter-sigils, and both
-   code blocks.
-8. Use the download icon in the terminal header to save `purified-artifact.ts`.
-9. Click **Banish ritual** to reset all seals, logs, and the aura.
+6. Click **Copy** to copy the full purified artifact.
+7. Open the **Export** menu and choose **Export Report (.md)** to download
+   `necrocode-exorcism-report.md` with the timestamp, active engine, full
+   findings, applied counter-sigils, health score, and both code blocks. Choose
+   **Download Git Patch (.patch)** for `necrocode-fix.patch`, or **Download
+   Artifact** for `purified-artifact.ts`.
+8. Click the **Banish and reset** button in the left dock to reset all seals,
+   logs, and the aura.
 
 ### 3. Optional live directive + BYOK engine
 
@@ -535,17 +531,18 @@ runner. 🎉
 ### 4. Test the multi-language sandbox and grimoire history
 
 1. Keep the default **JavaScript** runtime and run the normal ritual. After
-   completion, click **TEST SANDBOX** beside **COPY PURIFIED CODE**. The panel
-   appears with `RUNNING`, then `COMPLETE` and a `LOCAL` badge. Captured
+   completion, click **Test Sandbox** in the Grimoire panel. The Sandbox tab
+   shows `running`, then `complete` and a `local` badge. Captured
    `console.log` / `info` / `warn` / `error` / `debug` lines and the final return
    value are shown.
 2. Run a snippet that never terminates, or a blocking loop, and confirm the panel
-   reports `TIMEOUT` after roughly 2 seconds and the worker is terminated.
+   reports `TIMEOUT` after roughly 5 seconds and the worker is terminated.
 3. Change the runtime selector beside the filename to **Python 3**, paste a
    snippet such as the one below, click **EXORCISE CODE**, then **TEST SANDBOX**.
-   The terminal should warn that the builtin scanner is JS/TS-only, show the
-   pass-through line, and the sandbox panel should show a `REMOTE` badge plus the
-   Python stdout, exit code, and `Python 3 run complete`.
+   The built-in engine scans the Python artifact, and the sandbox tab runs it in
+   Pyodide (badge `local`). If Pyodide cannot load or takes over 5 seconds, the
+   run falls back to the remote chain (badge `remote`). Either way it shows the
+   real stdout.
 
    ```python
    def summon(name):
@@ -560,11 +557,11 @@ runner. 🎉
 4. Repeat with a compiled runtime such as **Java**, **C++**, or **Go** and confirm
    compiler errors appear in the panel with an `ERROR` status, while a valid
    program returns `COMPLETE` and its stdout. Java expects a public `Main` class.
-   TypeScript is compiled remotely; TSX / JSX components may need a bundler or a
-   plain TS reproduction.
-5. Remote runs leave the browser and go to Paiza.IO. Do not paste secrets. The
-   public guest runner is rate-limited; a transient failure is shown as sandbox
-   output rather than crashing the studio.
+   TypeScript and TSX are transpiled with sucrase and run in the browser worker.
+5. Remote runs leave the browser and go to Wandbox, Paiza.IO or Piston. Do not
+   paste secrets. The public runners are rate-limited; with no network and no
+   local toolchain the panel shows `[OFFLINE COMPILER NOT INSTALLED] ...` rather
+   than invented output.
 6. Open **HISTORY** in the header. The slide-over drawer keeps the **last 10**
    completed runs under `localStorage["necrocode.grimoire-history.v1"]`. Each
    entry shows its timestamp, engine, first code line, directive marker, and
@@ -577,11 +574,15 @@ runner. 🎉
 
 ### 5. Test the unsafe / residual paths
 
-| Preset | Expected result | Aura |
+| Preset | Expected result (built-in engine) | Aura |
 | --- | --- | --- |
-| **Infinite Loop** (default) | 10 detected · 10 fixed · 0 unresolved | Neon green |
-| **Memory Leak** | 2 detected · 1 fixed · 1 unresolved (`setInterval` without `clearInterval`) | Crimson |
-| **Syntax Corruption** | 3 detected · 0 fixed · 3 unresolved (unclosed brackets/string) | Crimson |
+| **Infinite Loop** (`haunted-loop`, default) | 8 detected · 8 fixed · 0 unresolved · health 50 → 100 | Neon green |
+| **Memory Leak** (`memory-leak`) | 1 detected · 0 fixed · 1 unresolved (`setInterval` without `clearInterval`) · health 94 → 94 | Crimson |
+| **Syntax Corruption** (`syntax-corruption`) | 2 detected · 0 fixed · 2 unresolved (unclosed bracket/string) · health 70 → 70 | Crimson |
+
+Other presets (`phantom-fetch`, `tainted-secret`, `glitchy-react`, `nan-ritual`,
+`async-memory-leak`) all end with 0 unresolved. These numbers come from running
+`exorciseArtifact()` on each preset with no API key.
 
 For **Memory Leak** and **Syntax Corruption**, the Spectral Scanner stays
 `error`/crimson after completion, and the report shows `RESIDUAL`.
@@ -639,8 +640,8 @@ The build must finish with **zero TypeScript/ESLint errors**. Open
 | --- | --- |
 | 📜 **Pick a cursed artifact** | Loads a real buggy JS/TS sample into the editor. |
 | 📤 **Upload** | Reads a local artifact into the editor; the runtime is detected from the extension when supported. |
-| 🐙 **GitHub** | Opens a URL field. Paste a public `github.com/<owner>/<repo>/blob/<branch>/<path>` (or `raw.githubusercontent.com`) link and click **Fetch**; the file, its repo path, and its runtime load into the editor. Files over 24,000 chars, binary files, and private repos are rejected. |
-| 🔀 **Runtime selector** | Chooses the sandbox runtime next to the filename: JavaScript stays local; the other 28 runtimes use the remote Paiza.IO proxy. |
+| 🐙 **GitHub** | Opens a URL field. Paste a public repo (`github.com/<owner>/<repo>`), folder (`/tree/<ref>/<dir>`), file (`/blob/<ref>/<path>`), `/raw/` or `raw.githubusercontent.com` URL; for a repo or folder the best source file is picked automatically. The file, its repo path, and its runtime load into the editor. Files over 24,000 chars, binary files, and private repos are rejected. |
+| 🔀 **Runtime selector** | Chooses the runtime next to the filename: JS/TS/TSX, Python (Pyodide) and SQL run in the browser; the other languages use the remote Wandbox → Paiza.IO → Piston → host chain. |
 | ✍️ **Edit the artifact** | Paste your own snippet; the scanner reads exactly what is in the editor. |
 | 🪄 **RITUAL DIRECTIVE** | Optional instruction passed with the code to the live model (for example, convert to strict TypeScript). |
 | 🔮 **API SIGILS** | Optional BYOK modal for Gemini, Groq / Grok, and OpenRouter keys; stored in this browser only. |
@@ -649,15 +650,15 @@ The build must finish with **zero TypeScript/ESLint errors**. Open
 | ⏱️ **Timeline** | After a run completes, the `DORMANT · SCANNING · EXORCISING · PURIFIED` buttons under the graph select each stage's seal for inspection. |
 | ✅ **GEN TEST** | Builds a smoke test in the runtime's own language: JS/TS assert that each top-level function still exists, Python appends `assert callable(...)`, and every other runtime runs unchanged. Shows `PASS` / `FAIL`, or `PASS (Runtime Smoke Check)` when only the exit code (0) is checked. |
 | 🧭 **Runtime pre-flight** | Before **TEST SANDBOX** or **GEN TEST**, a signature check compares the code with the selected runtime. A clear mismatch (e.g. Python code with C++ selected) is stopped with `⚠ Language Mismatch: …` in the sandbox panel and nothing runs. |
-| 💀 **Click a 3D seal** | Opens an X-Ray HUD with engine, stage time in ms, severity breakdown, and status. |
+| 💀 **Click a 3D seal** | Opens a detail popup with engine, stage time in ms, severity breakdown, and status. |
 | 🖱️ **Drag the graph** | Orbits the ritual altar; page scroll stays intact. |
 | 🔍 **SPECTRAL DIFF** | Shows the original vs purified artifact line-by-line with `-` / `+` highlights. |
-| 🧪 **TEST SANDBOX** | Runs JavaScript in a local Blob Web Worker (2-second timeout) or sends any other runtime to the remote Paiza.IO proxy (25-second client deadline); stdout, stderr, build errors, and exit code are shown. |
+| 🧪 **TEST SANDBOX** | Runs JS/TS/TSX in a local Blob Web Worker (5-second timeout), Python in Pyodide, SQL in the browser, and everything else through the remote chain (30-second client watchdog); stdout, stderr, build errors, and exit code are shown. |
 | 🕰️ **HISTORY** | Opens the last-10 run drawer; one click restores code, directive, findings, fixes, engine, summary, and logs. |
 | 📋 **Copy / Download** | Retrieves the full purified artifact from `finalCode`. |
-| 🧾 **EXPORT REPORT** | Downloads `necrocode-exorcism-report.md` with the full autopsy, including the health score. |
-| 🩹 **.PATCH** | Downloads `necrocode-fix.patch`, a unified diff for the artifact's path. Run `git apply necrocode-fix.patch` at the repo root to apply the fix. |
-| 🛡️ **Health badge** | The terminal header shows the Code Health & Security Score before → after, e.g. `46 → 100 /100`. Score = 100 − 15 per critical − 6 per warning − 2 per info (JS/TS/TSX only). |
+| 🧾 **Export → Report (.md)** | Downloads `necrocode-exorcism-report.md` with the full autopsy, including the health score. |
+| 🩹 **Export → Git Patch (.patch)** | Downloads `necrocode-fix.patch`, a unified diff for the artifact's path. Run `git apply necrocode-fix.patch` at the repo root to apply the fix. |
+| 🛡️ **Health badge** | The terminal header shows the Code Health & Security Score before → after, e.g. `50 → 100 /100` for the default artifact. Score = 100 − 15 per critical − 6 per warning − 2 per info. |
 | 🎛️ **FX & Audio** | Header popover with four switches: **Horror BGM** (looped `/audio/horror-bgm.mp3`, on by default, `0.22` idle / `0.85` surge), **3D Audio FX** (synthesized SFX incl. the `DHUM!` slam, off by default), **CRT** (scanlines), and **Fog** (drifting fog + rune grid). |
 | 📑 **Grimoire tabs** | The right panel has **Terminal**, **Spectral Diff**, and **Sandbox** tabs above the soul-purity bar and a fixed toolbar (**Gen test**, **Test sandbox**, **Copy**, **Report**, **.patch**). Running a test switches to **Sandbox**. |
 | 📱 **Mobile** | Below 1024px, a **Spellbook / 3D Ritual / Grimoire** switcher shows one panel at a time. |
@@ -669,65 +670,34 @@ The build must finish with **zero TypeScript/ESLint errors**. Open
 ```
 📦 NecroCode
 ├── 📂 app/
-│   ├── 📂 api/agent/stream/
-│   │   └── 📄 route.ts            # 📡 POST SSE route — language-aware exorcism stream
-│   ├── 📂 api/run/
-│   │   └── 📄 route.ts            # 🧪 Remote sandbox proxy — allowlist, limits, output
-│   ├── 📂 api/github/
-│   │   └── 📄 route.ts            # 🐙 Public GitHub file summon (raw.githubusercontent.com only)
-│   ├── 🎨 globals.css             # Horror FX: fog, scanlines, rune borders, glass
-│   ├── 🖼️ icon.svg                # Crimson skull sigil / favicon
-│   ├── 📄 layout.tsx              # Root layout & metadata
-│   └── 📄 page.tsx                # 🖥️ 3D horror studio shell
-├── 📂 public/
-│   └── 📂 audio/
-│       └── 🎵 horror-bgm.mp3       # Looped horror soundtrack + adaptive surge
+│   ├── 📂 api/agent/stream/route.ts   # 📡 SSE exorcism stream (GET, POST)
+│   ├── 📂 api/exorcise/route.ts       # 🧾 Same engine, JSON response
+│   ├── 📂 api/run/route.ts            # 🧪 Sandbox proxy: Wandbox → Paiza → Piston → host
+│   ├── 📂 api/github/route.ts         # 🐙 Repo/folder/file summoning (host-pinned)
+│   ├── 🎨 globals.css                 # Fog, CRT, vignettes, glass docks
+│   ├── 🖼️ icon.svg · 📄 layout.tsx · 📄 page.tsx
 ├── 📂 components/
-│   ├── 📂 three/
-│   │   ├── 📄 HorrorBackdrop.tsx   # Fixed full-screen WebGL atmosphere
-│   │   └── 📄 ExecutionGraph3D.tsx # 3D stage seals + central relic
-│   ├── 📄 AgentCanvas.tsx         # Center — 3D viewport + X-Ray metrics HUD
-│   ├── 📄 ApiSigilsModal.tsx      # BYOK keys modal + live/safety status
-│   ├── 📄 HistoryDrawer.tsx       # Slide-over last-10 run history
-│   ├── 📄 ControlPanel.tsx        # Left — spellbook, directive, presets, run
-│   ├── 📄 Terminal.tsx            # Right — logs, diff, sandbox, export, copy
-│   ├── 📄 NeonButton.tsx          # Haunted trigger button
-│   ├── 📄 StatusPill.tsx          # Phase indicator
-│   └── 📄 ToggleButton.tsx        # Icon-only CRT / fog toggles
+│   ├── 📂 three/ExecutionGraph3D.tsx  # Ritual Altar scene
+│   ├── 📂 three/HorrorBackdrop.tsx    # Full-screen embers + relic
+│   ├── AgentCanvas · ControlPanel · Terminal · ExportMenu · FxMenu
+│   ├── HistoryDrawer · ApiSigilsModal · BatSwarmOverlay · WebGLBoundary
+│   └── NeonButton · ToggleButton · StatusPill · SigilFrame   (currently unused)
+├── 📂 hooks/useCodeSandbox.ts         # Web Worker, Pyodide, remote client
 ├── 📂 lib/
-│   ├── 📄 types.ts                # 🎯 Shared contract + WORKFLOW_STAGES
-│   ├── 📄 analyzer.ts             # 🔬 Masking, detection, safe fixes
-│   ├── 📄 apiSigils.ts            # BYOK types, metadata, header contract
-│   ├── 📄 aura.ts                 # 🎭 3D aura state machine + hex tokens
-│   ├── 📄 cursedCode.ts           # Server-safe cursed snippets
-│   ├── 📄 diff.ts                 # 🔍 Line-level original vs purified diff
-│   ├── 📄 history.ts              # 🕰️ Last-10 entry shape + slim/fingerprint helpers
-│   ├── 📄 languages.ts            # 🔀 Runtime registry + filename detection
-│   ├── 📄 liveEngine.ts           # 🔮 Gemini → Groq → OpenRouter rewrite + fallback
-│   ├── 📄 github.ts               # 🐙 GitHub blob/raw URL parser + validation
-│   ├── 📄 report.ts               # 🧾 Autopsy report, health score, git-apply patch builder
-│   ├── 📄 runner.ts               # ☁️ Paiza.IO create/poll bridge + output normalization
-│   ├── 📄 presets.ts              # Preset metadata + icons
-│   ├── 📄 useAgentStream.ts       # Client hook: POST SSE → UI state + restore
-│   ├── 📄 useApiSigils.ts         # localStorage-backed BYOK key state
-│   ├── 📄 useCodeSandbox.ts       # 🧪 Local Web Worker + remote runner orchestration
-│   ├── 📄 useGrimoireHistory.ts   # localStorage-backed last-10 history
-│   ├── 📄 horrorAudio.ts          # 🎵 HTML5 BGM loop + adaptive volume surge
-│   ├── 📄 useCyberSound.ts        # 🔊 Stereo-panned Web Audio SFX
-│   ├── 📄 sfxMap.ts               # Maps AgentEvent → sound effect
-│   └── 📄 useUiSettings.ts        # BGM / SFX / CRT / fog state
+│   ├── types · aura · presets · cursedCode · languages (31)
+│   ├── analyzer · exorcist · liveEngine · apiSigils · highlight
+│   ├── diff · report · history · github · smokeTest
+│   ├── runner · hostRunner · localSql
+│   ├── useAgentStream · useApiSigils · useGrimoireHistory · useUiSettings · useCodeSandbox
+│   └── horrorAudio · useCyberSound · sfxMap · sound · three-runtime
+├── 📂 public/audio/horror-bgm.mp3
 ├── 📂 .kiro/
-│   ├── 📋 specs/necrocode-exorcist/requirements.md # 🧠 EARS requirements
-│   ├── 📋 specs/necrocode-exorcist/design.md       # 🧊 System / 3D design
-│   ├── 📋 specs/necrocode-exorcist/tasks.md        # ✅ Implementation checklist
-│   ├── 🧭 steering/horror-rules.md      # 🧭 Theme, layout, analyzer, SSE covenant
-│   ├── 🧭 steering/3d-horror-rules.md   # 🧭 3D/WebGL covenant
-│   ├── 🧭 steering/project-rules.md     # General engineering conventions
-│   ├── 🪝 hooks/lint-typecheck-on-save.json # Lint + typecheck after saves
-│   └── 🪝 hooks/sse-contract-sync.json      # Keep design.md in sync with the SSE contract
-└── 📂 docs/
-    ├── 🏆 DEVPOST.md              # Submission story + demo script
-    └── 📂 spec-history/           # Archived earlier single-file specs
+│   ├── specs/necrocode-exorcist/{requirements,design,tasks}.md
+│   ├── steering/{product,tech,structure}.md
+│   └── hooks/*.kiro.hook
+├── 📂 docs/ (DEVPOST.md pointer, spec-history/)
+├── 📄 DEVPOST_SUBMISSION.md
+└── 📄 LICENSE (MIT)
 ```
 
 ---
@@ -747,7 +717,7 @@ The build must finish with **zero TypeScript/ESLint errors**. Open
 
 </div>
 
-Built with **glassmorphism** panes, glowing **rune borders**, a fixed **WebGL
+Built with obsidian **glass docks**, crimson corner sigils, a fixed **WebGL
 fog/ember** layer, flickering **CRT scanlines**, an interactive **3D ritual
 graph**, and a **crimson → purple → neon** aura lifecycle. 🩸 → 🟣 → 🟢
 
@@ -768,8 +738,9 @@ graph**, and a **crimson → purple → neon** aura lifecycle. 🩸 → 🟣 →
 The WebGL components are client-only (`ssr: false`), so the page builds and
 renders safely on Vercel. Optionally add BYOK sigils in the deployed app; the
 keys remain in each visitor's browser and are never stored as Vercel env vars.
-The SSE route declares `maxDuration = 60` for long snippets, and each live
-provider attempt has an 8-second timeout before fallback.
+The stream, exorcise and run routes declare `maxDuration = 60`, and each live
+provider attempt has an 8-second timeout before fallback. The sandbox proxy and
+GitHub summoner have no rate limiting, so put them behind your platform's limits.
 
 ---
 
@@ -800,10 +771,10 @@ is a working code analyzer, so every visual change comes from a real event.
 **How Kiro was used:** the feature is specified in
 [`.kiro/specs/necrocode-exorcist/`](.kiro/specs/necrocode-exorcist/)
 (requirements → design → tasks), guided by three steering files in
-[`.kiro/steering/`](.kiro/steering/), and guarded by two agent hooks in
+[`.kiro/steering/`](.kiro/steering/), and kept honest by four agent hooks in
 [`.kiro/hooks/`](.kiro/hooks/).
 
-See 👉 [**`docs/DEVPOST.md`**](docs/DEVPOST.md) for the full submission story and
+See 👉 [**`DEVPOST_SUBMISSION.md`**](DEVPOST_SUBMISSION.md) for the full submission story and
 demo script.
 
 ---
@@ -833,9 +804,9 @@ git commit -m "feat: add my haunted feature"
 git push origin feat/my-haunted-feature
 ```
 
-> Keep the build **zero-error** and follow the
-> [3D horror rules](.kiro/steering/3d-horror-rules.md) and
-> [horror rules](.kiro/steering/horror-rules.md). 🧭
+> Keep the build **zero-error** and follow the steering docs:
+> [product](.kiro/steering/product.md), [tech](.kiro/steering/tech.md) and
+> [structure](.kiro/steering/structure.md). 🧭
 
 ---
 
