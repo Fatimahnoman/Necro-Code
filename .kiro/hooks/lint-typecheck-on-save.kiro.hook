@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "name": "Lint and typecheck TypeScript",
+  "description": "When a TypeScript or TSX file is edited, run ESLint and the TypeScript compiler so the build stays at zero errors.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": ["app/**/*.ts", "app/**/*.tsx", "components/**/*.tsx", "hooks/**/*.ts", "lib/**/*.ts"]
+  },
+  "then": {
+    "type": "runCommand",
+    "command": "npm run lint && npx tsc --noEmit"
+  }
+}

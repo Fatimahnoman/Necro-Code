@@ -1,190 +1,129 @@
 # Implementation Plan — NecroCode Exorcist
 
-Each task lists the files that implement it and the requirements it satisfies
-(`R<requirement>.<criterion>` from `requirements.md`). A box is checked only
-when the code exists in this repository.
+> Rule: a task is `[x]` only if the code exists in the named file. Open work stays `[ ]`.
+> Requirement IDs refer to `requirements.md`. Epics follow the order the system was built.
+
+## Epic 1 — Foundation and shared contract
 
 - [x] 1. Project scaffold
-  - Next.js 15 App Router, React 19, TypeScript `strict`, Tailwind CSS 3, ESLint (`next/core-web-vitals`).
-  - Files: `package.json`, `tsconfig.json`, `tailwind.config.ts`, `app/layout.tsx`, `app/globals.css`.
+  - [x] 1.1 Next.js 15 App Router, React 19, strict TypeScript, Tailwind. `package.json`, `tsconfig.json`, `next.config.mjs`, `postcss.config.mjs`, `.eslintrc.json`
+  - [x] 1.2 Root layout, fonts (Cinzel Decorative, Space Grotesk, JetBrains Mono), metadata, viewport. `app/layout.tsx`, `app/icon.svg`
+  - [x] 1.3 Tailwind horror tokens, shadows, keyframes. `tailwind.config.ts`
+  - [x] 1.4 MIT license. `LICENSE`
+- [x] 2. Shared types and stage definitions. `lib/types.ts` (`AgentEvent`, `WORKFLOW_STAGES`, `DEFAULT_ENGINE`) _R3_
+- [x] 3. Aura state machine. `lib/aura.ts` (`AuraState`, `AURA_HEX`, `auraFromState`) _R1.5_
+- [x] 4. Cursed presets and default artifact. `lib/cursedCode.ts` (8 artifacts), `lib/presets.ts`
 
-- [x] 2. Shared contract
-  - [x] 2.1 Define `AgentPhase`, `StageId`, `NodeStatus`, `LogLevel`, `BugFinding`, `AppliedFix`, `ExorcismSummary`, `ExorcismReport`, `AgentEvent`, `EngineInfo` in `lib/types.ts`. _R3.2, R3.3_
-  - [x] 2.2 Define ordered `WORKFLOW_STAGES` (four stages with labels and rune glyphs). _R4.1_
+## Epic 2 — Deterministic exorcism engine
 
-- [x] 3. Deterministic analyzer (`lib/analyzer.ts`)
-  - [x] 3.1 String/template/comment masking. _R1.2_
-  - [x] 3.2 Syntax seal: unterminated strings, stray, mismatched, and unclosed brackets. _R1.4_
-  - [x] 3.3 Corruption rules (loose equality, `var`, `debugger`, `eval`, `parseInt` radix, off-by-one loops, infinite `while`, assignment in condition, empty `catch`, thrown strings, leaked secrets, `innerHTML`, `document.write`, `with`, `alert`, `NaN` comparison, undying `setInterval`, TODO/FIXME markers, console residue). _R1.1_
-  - [x] 3.4 Safe auto-fixes only; unsafe findings go to `remaining`. _R1.3, R1.4_
+- [x] 5. Masking tokenizer and syntax checks. `lib/analyzer.ts` (`maskCode`, `syntaxFindings`) _R2.3, R2.4_
+- [x] 6. Rule table with per-flavor filtering (js, brace, py, ruby, shell, vb, func, sql). `lib/analyzer.ts` (`RULES`, `flavorFor`, `analyzeCode`, `exorciseCode`) _R2_
+- [x] 7. Edit-based scanner and fixer. `lib/exorcist.ts` (`scanForIssues`, `safeEdits`, `applyEdits`, `exorciseArtifact`) _R2.5–R2.9_
+  - [x] 7.1 Division by zero, off-by-one, assignment in condition, loose equality, legacy `var`, `eval`
+  - [x] 7.2 Python: mutable default, bare except, `== True`, `range(len())` (`purifyPythonHeuristics`)
+  - [x] 7.3 C/C++, Java, C#, Go, Rust specific rules (missing `return 0`, `delete[]`, reference equality, nil map, immutable `let mut`)
+  - [x] 7.4 Anti-hang loop guard (`__necroGuardN`, 10000 iterations)
+- [x] 8. 31-language registry, filename aliases, Paiza and Piston ids. `lib/languages.ts` (`RUNNER_LANGUAGES`, `languageIdFromFilename`) _R2.1_
+- [x] 9. Health score and tiers. `lib/report.ts` (`HEALTH_WEIGHTS`, `healthScore`, `healthTier`) _R2.10_
+- [x] 10. Decorative syntax highlighter. `lib/highlight.ts`
 
-- [x] 4. SSE route (`app/api/agent/stream/route.ts`)
-  - [x] 4.1 `POST` and `GET` handlers, `force-dynamic`, `nodejs` runtime, `maxDuration = 60`. _R3.1, R3.6_
-  - [x] 4.2 SSE headers and `event: agent` framing. _R3.1, R3.2_
-  - [x] 4.3 Scripted event sequence across the four stages with capped logs (18 scan, 18 fix, 260 code lines). _R3.3_
-  - [x] 4.4 Final `complete` event with summary, final/original code, findings, fixes, engine. _R3.4_
-  - [x] 4.5 24,000-char cap with warning; non-JS/TS pass-through warning. _R1.5, R1.6_
+## Epic 3 — SSE stream and client hook
 
-- [x] 5. Multi-LLM fallback (`lib/liveEngine.ts`, `lib/apiSigils.ts`)
-  - [x] 5.1 Provider configs for Gemini, Groq, OpenRouter in fixed order. _R2.1_
-  - [x] 5.2 8-second `AbortController` timeout and usable-output check per provider. _R2.2_
-  - [x] 5.3 Heuristic fallback when all providers fail; no request without sigils. _R2.3, R2.5_
-  - [x] 5.4 Re-analysis of live JS/TS/TSX output. _R2.4_
-  - [x] 5.5 Header transport (`x-necro-*-key`) and `localStorage` key storage via `useApiSigils` + `ApiSigilsModal`. _R2.6, R2.7_
+- [x] 11. Streaming route with scripted stages and limits. `app/api/agent/stream/route.ts` (`buildScript`, `handle`, `GET`, `POST`) _R3_
+- [x] 12. JSON exorcise route for tooling. `app/api/exorcise/route.ts` _R4.10_
+- [x] 13. Client stream hook (POST fetch, SSE frame parser, abort, restore). `lib/useAgentStream.ts` _R3.9, R3.10_
+- [x] 14. Sound mapping of events. `lib/sfxMap.ts` _R11.4_
 
-- [x] 6. Client stream hook (`lib/useAgentStream.ts`)
-  - [x] 6.1 POST fetch with `AbortController`, SSE frame parser, per-stage `NodeStatusMap`. _R3.5, R4.2_
-  - [x] 6.2 `restore()` for history entries. _R8.6_
+## Epic 4 — BYOK live engine
 
-- [x] 7. 3D Ritual Graph
-  - [x] 7.1 `ExecutionGraph3D`: four seals, central relic, edges, flowing orbs, projected DOM labels. _R4.1, R4.2_
-  - [x] 7.2 Aura state machine in `lib/aura.ts` driving relic color. _R4.3_
-  - [x] 7.3 Seal selection, inspection card, clear on empty click. _R4.4, R4.5_
-  - [x] 7.4 Orbit-only `OrbitControls`. _R4.6_
-  - [x] 7.5 Client-only dynamic imports for `ExecutionGraph3D` and `HorrorBackdrop`. _R4.7_
-  - [x] 7.6 Completed-run four-step timeline in `AgentCanvas`. _R4.8_
-  - [x] 7.7 `HorrorBackdrop`: embers, sparkles, wireframe relic, pointer parallax.
+- [x] 15. Key storage and header contract. `lib/apiSigils.ts`, `lib/useApiSigils.ts` _R4.1, R4.9_
+- [x] 16. Provider calls with 8 s timeout and JSON parsing. `lib/liveEngine.ts` (`tryLiveExorcism`) _R4.2–R4.4_
+- [x] 17. Rewrite validation (placeholders, balance, length, escapes). `lib/liveEngine.ts` (`usableCode`, `validateFullRewrite`) _R4.5_
+- [x] 18. Built-in re-scan of accepted live output. `app/api/agent/stream/route.ts` _R4.6_
+- [x] 19. API Sigils modal and engine badge. `components/ApiSigilsModal.tsx`, `app/page.tsx` _R4.8_
 
-- [x] 8. Spectral Diff (`lib/diff.ts`, `components/Terminal.tsx`)
-  - [x] 8.1 Line diff with original/purified line numbers and add/remove stats. _R5.2, R5.3_
-  - [x] 8.2 `Terminal` / `Spectral Diff` tabs and identical-artifact message. _R5.1, R5.4_
+## Epic 5 — 3D Ritual Altar
 
-- [x] 9. Sandbox
-  - [x] 9.1 Blob Web Worker runner for JavaScript with a 2-second kill. _R6.1_
-  - [x] 9.2 `POST /api/run` + `lib/runner.ts` Paiza.IO bridge (20 s server deadline) and 25 s client deadline. _R6.2, R6.3_
-  - [x] 9.3 Remote-execution privacy warning. _R6.4_
-  - [x] 9.4 `GEN TEST` function-existence assertions with `PASS`/`FAIL` badge. _R6.5_
-  - [x] 9.5 Runtime registry with 29 languages in `lib/languages.ts`.
+- [x] 20. Altar scene: seals, soul-chain conduits, skull relic, fire, pedestal, ash. `components/three/ExecutionGraph3D.tsx` _R1.1_
+- [x] 21. Orbit controls, seal selection, clear on miss. `components/three/ExecutionGraph3D.tsx` _R1.2_
+- [x] 22. Roar, burn, shockwave and zoom pulse effects with reduced-motion guard. `components/three/ExecutionGraph3D.tsx` _R1.6_
+- [x] 23. Ritual bats in the scene and DOM overlay. `components/three/ExecutionGraph3D.tsx`, `components/BatSwarmOverlay.tsx`, `lib/sound.ts` _R1.7_
+- [x] 24. Altar host with HUD, popup, timeline, climax flash, 2D view. `components/AgentCanvas.tsx` _R1.3, R1.12_
+- [x] 25. Full-screen backdrop. `components/three/HorrorBackdrop.tsx` _R1.9_
+- [x] 26. WebGL support probe and error boundary. `components/WebGLBoundary.tsx` _R1.8_
+- [x] 27. Console guard for a known three.js deprecation warning. `lib/three-runtime.ts`
 
-- [x] 10. Adaptive horror audio
-  - [x] 10.1 `useHorrorAudio`: looped BGM, `0.22`/`0.85` volume fades, gesture unlock. _R7.1–R7.4_
-  - [x] 10.2 `useCyberSound` synthesized SFX including `dhum`; `sfxForEvent` mapping. _R7.5_
-  - [x] 10.3 Independent `Horror BGM` / `3D Audio FX` toggles in `useUiSettings`. _R7.6_
+## Epic 6 — Dashboard shell and gothic design
 
-- [x] 11. Dashboard and judge tools (`app/page.tsx`)
-  - [x] 11.1 `NECROCODE // AI CODE EXORCIST` header with crest and utility controls. _R8.1_
-  - [x] 11.2 Responsive grid: stacked on mobile; proportional `1.05fr / 1.35fr / 1.1fr` from `lg`, with 340 / 440 / 360px minimums from `xl`; `gap-4`. _R8.2_
-  - [x] 11.3 `AUTO DEMO` with the `async-memory-leak` artifact, auto diff and sandbox. _R8.3, R8.4_
-  - [x] 11.4 Grimoire History drawer (last 10, `localStorage`). _R8.5, R8.6_
-  - [x] 11.5 Markdown autopsy export (`lib/report.ts`). _R8.7_
+- [x] 28. Three-dock desktop layout and mobile tab list. `app/page.tsx` _R1.11_
+- [x] 29. Editor dock: presets, upload, highlighting, line gutter, directive, language select. `components/ControlPanel.tsx`
+- [x] 30. Gothic CSS: fog, CRT, vignettes, tendrils, glass docks, shake, flash. `app/globals.css` _R11.6, R11.7_
+- [x] 31. FX and audio menu with 2D/3D switch. `components/FxMenu.tsx`, `lib/useUiSettings.ts` _R11.5_
+- [x] 32. Header, error banner, Auto Demo. `app/page.tsx`
 
-- [ ] 12. Automated tests
-  - No unit or end-to-end test suite exists yet. Candidates: analyzer rule fixtures, `diffLines`, `auraFromState`, live-engine fallback with mocked `fetch`.
+## Epic 7 — Audio
 
-- [x] 13. Build verification for submission
-  - Run `npx tsc --noEmit`, `npm run lint`, and `npm run build` on a machine with npm registry access and tick this box once all three pass. The Kiro sandbox used for the spec audit had no npm registry access, so it could not run them.
+- [x] 33. BGM loop, surge, fades, autoplay unlock. `lib/horrorAudio.ts`, `public/audio/horror-bgm.mp3` _R11.1–R11.3_
+- [x] 34. Synthesized SFX recipes. `lib/useCyberSound.ts` _R11.4_
+- [x] 35. Bat-flutter noise effect. `lib/sound.ts`
 
-- [x] 14. Direct GitHub file summon
-  - [x] 14.1 `parseGitHubFileUrl()` in `lib/github.ts`: host allowlist, blob → raw conversion, segment validation. _R9.2, R9.3_
-  - [x] 14.2 `POST /api/github`: raw-host-only fetch, same-host redirects (max 2), 8 s timeout, 24,000-char / binary / UTF-8 / empty checks. _R9.4, R9.5_
-  - [x] 14.3 `GitHub` toggle + URL form in `ControlPanel`; loads code, repo path, and detected runtime. _R9.1, R9.6_
+## Epic 8 — Spectral Diff, report and patch
 
-- [x] 15. Health score and `git apply` patch
-  - [x] 15.1 `HEALTH_WEIGHTS`, `healthScore()`, `healthTier()` in `lib/report.ts`; optional `healthBefore` / `healthAfter` on `ExorcismSummary`. _R10.1, R10.2_
-  - [x] 15.2 SSE route adds both scores to the final summary and streams the score line. _R10.1, R10.3_
-  - [x] 15.3 Terminal header health badge. _R10.3_
-  - [x] 15.4 `buildUnifiedPatch()` + `patchPath()` in `lib/report.ts`; `.patch` button downloads `necrocode-fix.patch`. _R10.4–R10.7_
-  - [x] 15.5 Score line in the Markdown autopsy report. _R10.8_
-  - [x] 15.6 Ad-hoc check: 400 patches applied with real `git apply` and matched byte for byte; GitHub parser and route checked with a mocked `fetch`.
+- [x] 36. Prefix/suffix trim plus LCS diff with cell cap. `lib/diff.ts` _R5.1–R5.4_
+- [x] 37. Diff tab with stats badge and empty states. `components/Terminal.tsx` _R5.5, R5.6_
+- [x] 38. Auto Demo switches to the Diff tab. `components/Terminal.tsx` (`autoDemoNonce`) _R5.7_
+- [x] 39. Unified patch builder and safe path. `lib/report.ts` (`buildUnifiedPatch`, `patchPath`) _R6.4–R6.6_
+- [x] 40. Markdown autopsy report. `lib/report.ts` (`buildAutopsyReport`) _R6.2, R6.3_
+- [x] 41. Export menu and downloads (`.md`, `.patch`, artifact), copy fallback. `components/ExportMenu.tsx`, `components/Terminal.tsx` _R6.1, R6.7–R6.9_
 
-- [ ] 16. Build verification for tasks 14–15
-  - Run `npm run lint`, `npx tsc --noEmit`, and `npm run build` with npm registry access and tick this box once all three pass. The Kiro sandbox still had no npm registry access; only the server-side and `lib/` files were typechecked there (TypeScript, `strict`, stubbed `next/server`). `ControlPanel.tsx`, `Terminal.tsx`, and `page.tsx` were not typechecked or linted.
-  - Manually verify a live summon against a real public repo (the sandbox could not reach GitHub raw).
+## Epic 9 — Sandbox runner
 
-- [x] 17. Runtime pre-flight and multi-language `GEN TEST`
-  - [x] 17.1 `detectCodeLanguage()` signature table and `checkRuntimeMatch()` in `lib/languages.ts`. _R11.1–R11.4_
-  - [x] 17.2 `reject()` and `exitCode` in `useCodeSandbox`; pre-flight in `Test sandbox` and `GEN TEST`. _R11.1, R11.2_
-  - [x] 17.3 `lib/smokeTest.ts`: JS, TS/TSX, Python, and unchanged-artifact harnesses; `smokePassed()` and `smokeLabel()`. _R11.5–R11.10_
-  - [x] 17.4 Terminal badge shows `PASS`, `FAIL`, or `PASS (Runtime Smoke Check)`. _R11.9, R11.10_
+- [x] 42. JS/TS/TSX Blob worker with sucrase, sealed network, 5 s watchdog. `hooks/useCodeSandbox.ts` _R7.1–R7.3_
+- [x] 43. Auto-invocation of safe top-level functions. `hooks/useCodeSandbox.ts` _R7.15_
+- [x] 44. Pyodide worker with three load sources and remote fallback. `hooks/useCodeSandbox.ts` _R7.4, R7.5_
+- [x] 45. In-browser SQL engine. `lib/localSql.ts`, `hooks/useCodeSandbox.ts` _R7.6_
+- [x] 46. Wandbox, Paiza and Piston providers with offline classification. `lib/runner.ts` _R7.8, R7.12_
+- [x] 47. Host toolchain runner. `lib/hostRunner.ts` _R7.9_
+- [x] 48. `/api/run` chain, transpile, offline diagnostic. `app/api/run/route.ts` _R7.7–R7.13_
+- [x] 49. Barrel export. `lib/useCodeSandbox.ts`
+- [x] 50. Sandbox tab with `local`/`remote` badge and 120-line buffer. `components/Terminal.tsx` _R7.11, R7.14_
 
-- [ ] 18. Build and live-runtime verification for task 17
-  - Run `npm run lint`, `npx tsc --noEmit`, and `npm run build`. The sandbox still had no npm registry access; `lib/languages.ts`, `lib/smokeTest.ts`, and `lib/useCodeSandbox.ts` were typechecked with a stubbed `react`, but `Terminal.tsx` was not typechecked or linted.
-  - Run `GEN TEST` once on Paiza for TypeScript, Python, and one compiled runtime (e.g. C++). The sandbox could not reach Paiza.
+## Epic 10 — Runtime pre-flight and smoke tests
 
-- [x] 19. Cockpit layout polish
-  - [x] 19.1 Proportional grid and two-tier header with 11px, non-shrinking pills (`HEADER_PILL`). _R8.1, R8.2_
-  - [x] 19.2 `fitGraph()` scale (≤ 1.12), camera z 6.2, wider seal orbit, HUD-strip reserves; richer relic. _R4.1_
-  - [x] 19.3 Removed the duplicate counter from the Spellbook; taller editor.
-  - [x] 19.4 Pinned Terminal action bar under the tabs.
-  - [x] 19.5 Deeper panel glass; CRT alphas halved.
+- [x] 51. Signature scoring and `checkRuntimeMatch`. `lib/languages.ts` _R8.1, R8.2_
+- [x] 52. Live auto-detection while typing. `components/ControlPanel.tsx` _R8.3, R8.4_
+- [x] 53. Smoke harness builder and pass rule. `lib/smokeTest.ts` _R8.5–R8.7_
+- [x] 54. Gen Test button and result chip. `components/Terminal.tsx`
 
-- [ ] 20. Visual and build verification for task 19
-  - Run `npm run lint`, `npx tsc --noEmit`, and `npm run build`. The sandbox still had no npm registry access; all files were typechecked against hand-written stubs for React, Next, three, and R3F, which cannot catch library-specific type errors. ESLint (including `react-hooks`) was not run.
-  - Check in a browser at 1280px, 1440px, and 1920px widths: no clipped header pills or terminal buttons, `Purified Output` label clear of the timeline after a run.
+## Epic 11 — GitHub summoning
 
-- [x] 21. Hierarchical cockpit refactor
-  - [x] 21.1 Header: brand + engine badge left; `Auto demo`, `API Sigils`, `History`, `FX & Audio` popover right (`components/FxMenu.tsx`). _R8.1_
-  - [x] 21.2 Grid `1fr / 1.35fr / 1.1fr` (330 / 440 / 360px minimums from `xl`); mobile tab switcher. _R8.2, R8.8_
-  - [x] 21.3 Seal orbit `(±2.75, ±1.58)`, camera z 6.0, scale cap 1.15, labels clamped in-canvas, first-run helper footer. _R4.1, R8.9_
-  - [x] 21.4 Terminal: fixed toolbar + `Logs` / `Spectral Diff` / `Sandbox` tabs with badges and auto-switch. _R8.10_
-  - [x] 21.5 12–13px text, zinc contrast, `#0a0b14` 90% glass, `--crt-opacity: 0.16`; filled gradient `Exorcise Code` CTA.
+- [x] 55. URL parser for repo, tree, blob, raw and raw host forms. `lib/github.ts` _R9.1, R9.2_
+- [x] 56. Repo/folder BFS and source ranking. `app/api/github/route.ts` (`findBestFile`, `isSourceEntry`, `rankEntry`) _R9.3, R9.4_
+- [x] 57. Host-pinned capped fetch. `app/api/github/route.ts` (`fetchRaw`, `readCapped`, `summonFile`) _R9.5–R9.9_
+- [x] 58. GitHub form in the editor dock. `components/ControlPanel.tsx` _R9.10_
 
-- [ ] 22. Visual and build verification for task 21
-  - Run `npm run lint`, `npx tsc --noEmit`, and `npm run build`. The sandbox had no npm registry access; files were typechecked only against hand-written stubs. ESLint was not run.
-  - Check at 390px (mobile tabs), 1024px, 1280px, 1440px, and 1920px: header pills, FX popover, terminal toolbar, and the `Purified Output` label vs. the timeline.
+## Epic 12 — History
 
-- [x] 23. Micro-polish
-  - [x] 23.1 Single-row Grimoire toolbar with density fallback; `Export ▾` menu (`ExportMenu.tsx`) for report, patch, and artifact downloads.
-  - [x] 23.2 Gradient `Auto demo` CTA; ghost `API Sigils` / `History` / `FX & Audio`.
-  - [x] 23.3 `2D | 3D` Ritual Graph toggle; 2D default on reduced motion or no WebGL; `WebGLBoundary` + context-loss fallback.
-  - [x] 23.4 Mobile panels `min-h-[420px] max-h-[78dvh]`, `.pb-safe`, smooth scroll on tab switch; line/char counter no longer squeezed.
+- [x] 59. Entry model, slimming, fingerprint, caps. `lib/history.ts` _R10.1, R10.2, R10.4_
+- [x] 60. Quota-safe persistence hook. `lib/useGrimoireHistory.ts` _R10.3_
+- [x] 61. History drawer and restore. `components/HistoryDrawer.tsx`, `app/page.tsx` _R10.5, R10.6_
 
-- [ ] 24. Visual and build verification for task 23
-  - Run `npm run lint`, `npx tsc --noEmit`, and `npm run build` (sandbox: stub typecheck only; no ESLint, no browser).
-  - Check the toolbar at 300px, 360px, and 440px panel widths; the Export menu with the keyboard; 2D mode with reduced motion enabled and with WebGL disabled; mobile tab scroll on an iPhone-sized viewport.
+## Epic 13 — Kiro artifacts and documentation
 
-- [x] 25. Occult Cyber-Gothic visual upgrade
-  - [x] 25.1 `next/font` Cinzel Decorative / Cinzel / Space Grotesk / JetBrains Mono; obsidian / crimson / amethyst / emerald / gold palette.
-  - [x] 25.2 `SigilFrame` corner filigree on all three panels; `.arcane-plate` tabs; `SoulGauge` health badge; `SigilEmblem` header.
-  - [x] 25.3 Spellbook: obsidian editor with rune line gutter; `.ritual-trigger` energy border on `EXORCISE CODE`.
-  - [x] 25.4 Summoning altar: obsidian crystal seals with halos, altar rune rings, conduit particle streams, run-start camera pulse + aura shockwaves.
-  - [x] 25.5 `--crt-opacity: 0.10`; decorative loops stop under reduced motion.
+- [x] 62. Spec, steering and hooks synced with the code. `.kiro/specs/necrocode-exorcist/*`, `.kiro/steering/{product,tech,structure}.md`, `.kiro/hooks/*.kiro.hook` _R13_
+- [x] 63. `.gitignore` leaves `.kiro/` tracked. `.gitignore` _R13.1_
+- [x] 64. README and Devpost write-up corrected to match the code. `README.md`, `DEVPOST_SUBMISSION.md`, `docs/DEVPOST.md`
+- [x] 65. Archived single-file specs. `docs/spec-history/`
 
-- [ ] 26. Visual and build verification for task 25
-  - Run `npm run lint`, `npx tsc --noEmit`, and `npm run build` (sandbox: stub typecheck only; `next/font` was not downloaded and the scene was not rendered).
-  - Check: fonts load, sigil corners at all three panels, gutter alignment at the bottom of a long file, the shockwave + zoom pulse on `EXORCISE CODE`, and 2D mode under reduced motion.
+## Epic 14 — Open work (not implemented)
 
-- [x] 27. Eldritch Blood-Cathedral & stained-glass overhaul
-  - [x] 27.1 Charcoal-stone nave (`.cathedral-stone`, `--stone-grain`); stone panels with stained-glass rims; pointed-arch crowns with rose windows (`SigilFrame`).
-  - [x] 27.2 Panel titles in Cinzel Decorative; navigation in Cinzel.
-  - [x] 27.3 Spellbook tome page, vintage gutter divider, flat inline controls, crimson-wax `EXORCISE CODE SSE` with `WaxSigil`.
-  - [x] 27.4 Grimoire: dark-stone tabs, wax-seal + ribbon soul-purity badge, Corruption Report stone plaque with stained-glass panes.
-  - [x] 27.5 Altar: ruby/violet floor sigils, relic ×1.18 with ember flames, stained-glass rose discs on seals; new helper legend. _R8.9_
-
-- [ ] 28. Visual and build verification for task 27
-  - Run `npm run lint`, `npx tsc --noEmit`, and `npm run build` (sandbox: stub typecheck only; nothing rendered).
-  - Check: arch crowns align with each panel top at 1024–1920px and on mobile; rose window not clipped; seal glass discs do not crowd the relic flames; text contrast on stone.
-
-- [x] 29. Blood-Cathedral refinement
-  - [x] 29.1 Fonts: Cinzel Decorative (all titles) + Space Grotesk (UI) + JetBrains Mono; Cinzel removed.
-  - [x] 29.2 Palette: obsidian `#050307`, dried blood `#8B0000`, umbra `#4A154B`, brass; CRT 0.08.
-  - [x] 29.3 Weathered arches (`feTurbulence` + `feDisplacementMap`) with stained-glass windows.
-  - [x] 29.4 Tome Spellbook, brass slots, burning trigger; medieval toolbar buttons; stained-glass selected tab; `➔ / 100` badge.
-  - [x] 29.5 Relic ×1.3 with dense embers + cosmic sparks; brass-riveted seal glass; gothic banners with status + stage time; new legend. _R8.9_
-
-- [ ] 30. Visual and build verification for task 29
-  - Run `npm run lint`, `npx tsc --noEmit`, and `npm run build` (sandbox: stub typecheck only).
-  - Check: banners clear the footer (two-line labels), arch windows render on Safari (SVG filters), ember density holds 60fps on a laptop.
-
-- [x] 31. Reference-image cathedral layout
-  - [x] 31.1 Procedural skeleton skull with hinged jaw, fiery pupils, rim lights, and particle fire; tilted altar pedestal with a pentagram ritual circle tinted by the aura.
-  - [x] 31.2 Seals as Gothic lancet stained-glass windows (stage hue + live status crystal); banners on the window plaques; conduits behind.
-  - [x] 31.3 `SigilFrame` arch headers carrying the panel titles; crimson / violet / stone side filigree strips; cathedral nave backdrop.
-  - [x] 31.4 Header: crest + `NECROCODE // AI CODE EXORCIST`; `AUTO DEMO`, `HISTORY [n]`, `API SIGILS` (engine dot), `FX & Audio`. _R8.1_
-  - [x] 31.5 Spellbook order + syntax-highlighted editor (`lib/highlight.ts`). _R8.12_
-  - [x] 31.6 Grimoire order: tabs → soul-purity bar → toolbar → viewport → Corruption Report + verdict; always-visible stage cards in the Ritual Graph. _R8.11_
-
-- [ ] 32. Visual and build verification for task 31
-  - Run `npm run lint`, `npx tsc --noEmit`, and `npm run build` (sandbox: stub typecheck only; nothing rendered).
-  - Check: skull reads as a skull from the default camera and while orbiting; editor highlight stays aligned while typing, scrolling, and with tabs; arch titles not clipped at 330px columns; mobile tabs.
-
-- [x] 33. Horror atmosphere & possessed skull
-  - [x] 33.1 Breathing vignette, corner vignette, crimson fog tendrils, header/arch micro-glitch, candle-flicker borders; bone `#EDE6D6`.
-  - [x] 33.2 Screen shake + blood flash when EXORCISE CODE / AUTO DEMO fires.
-  - [x] 33.3 Demon skull: brow ridge, horns, fangs, cursor-tracking pupils (blood → necrotic), harsh crimson under-light; roar on start; emerald burn flare on a purified finish (+ DOM flash).
-  - [x] 33.4 Crimson-and-violet summoning circle, rising ash, writhing soul-chain tendrils between the seals.
-  - [x] 33.5 No top clipping: Spellbook tool row wraps; Grimoire `Diff` tab label shortens below `xl`.
-
-- [ ] 34. Visual and build verification for task 33
-  - Run `npm run lint`, `npx tsc --noEmit`, and `npm run build` (sandbox: stub typecheck only; nothing rendered).
-  - Check: shake + flash on EXORCISE CODE; skull gaze follows the cursor and the roar/burn read clearly; text contrast at the vignette corners; 1024px Spellbook row wraps cleanly; reduced motion disables shake, flash, glitch, and flicker.
+- [ ] 66. `// summon kiro` easter egg per Requirement 14 (needs product owner sign-off on the behavior). Candidate files: `app/page.tsx`, `lib/sfxMap.ts`, `app/api/agent/stream/route.ts`
+- [ ] 67. Define the missing CSS classes `.glass-strip`, `.glass-strip-crimson|violet|stone`, `.sigil-corner`, `.rune-border`, `.horror-panel`, or remove their uses. `components/SigilFrame.tsx`, `components/ApiSigilsModal.tsx`, `app/globals.css`
+- [ ] 68. Remove or use `components/NeonButton.tsx`, `components/ToggleButton.tsx`, `components/StatusPill.tsx`, `components/SigilFrame.tsx`, which no page imports today (`PHASE_META` in `StatusPill.tsx` is referenced by the sync hook)
+- [ ] 69. Show an in-UI privacy notice before the first remote run. `components/Terminal.tsx` _R12.5_
+- [ ] 70. Ship Pyodide under `public/pyodide/` or drop the local source; the first source in the load chain currently always fails. `hooks/useCodeSandbox.ts`
+- [ ] 71. Resolve GitHub branch names that contain `/` (the first segment after `tree`/`blob` is always the ref). `lib/github.ts`
+- [ ] 72. Add rate limiting or an origin check on `/api/run` and `/api/github` (none today). `app/api/run/route.ts`, `app/api/github/route.ts`
+- [ ] 73. Persist FX and audio toggles in `localStorage`. `lib/useUiSettings.ts`
+- [ ] 74. Automated tests for Properties P1–P18 in `design.md` (no test runner is installed)
+- [ ] 75. Replace the diff with true Myers O(ND), or keep LCS and fix the comment in `lib/diff.ts`

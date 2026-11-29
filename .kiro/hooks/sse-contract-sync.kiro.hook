@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "name": "Keep SSE-to-3D contract in sync",
+  "description": "When the shared SSE contract, aura state machine, stream script, or phase labels change, update the spec so the documented mapping matches the code.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": ["lib/types.ts", "lib/aura.ts", "lib/useAgentStream.ts", "app/api/agent/stream/route.ts", "components/StatusPill.tsx", "components/ControlPanel.tsx"]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "A file that defines the SSE-to-3D contract was just edited. Compare AgentPhase, StageId, NodeStatus and AgentEvent in lib/types.ts, auraFromState in lib/aura.ts, buildScript in app/api/agent/stream/route.ts, and the phase labels in components/StatusPill.tsx and components/ControlPanel.tsx against the 'SSE-to-3D state mapping' and 'Core TypeScript interfaces' sections of .kiro/specs/necrocode-exorcist/design.md and Requirements 1 and 3 in requirements.md. If they differ, update the spec files. Do not change application code."
+  }
+}

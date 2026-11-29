@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "name": "Keep sandbox runner invariants in sync",
+  "description": "When runner timeouts, provider order, or the language registry change, re-check the anti-hang budget and the language count in the spec, steering and docs.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": ["hooks/useCodeSandbox.ts", "lib/runner.ts", "lib/hostRunner.ts", "lib/languages.ts", "app/api/run/route.ts", "app/api/github/route.ts", "lib/liveEngine.ts"]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "A sandbox runner, language registry, GitHub summon, or live engine file was just edited. Re-read it and compare every timeout, size limit, provider order, fallback chain, and the language count against the 'Fallback chains' and 'Anti-hang budget' sections of .kiro/specs/necrocode-exorcist/design.md, Requirements 4, 7, 8 and 9 in requirements.md, the 'Anti-hang invariants' table in .kiro/steering/tech.md, and the numbers in README.md and DEVPOST_SUBMISSION.md. Update any document that no longer matches the code. Never state a limit or feature that the code does not implement. Do not change application code."
+  }
+}
