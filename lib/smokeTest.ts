@@ -8,8 +8,9 @@
  *   arguments and print their return values. Finally print `SMOKE_MARKER`.
  * - Python 3: same idea with a wrapped `print`, `assert callable(<fn>)`, and
  *   the marker.
- * - Every other runtime: run the artifact unchanged; pass when the run
- *   completes with exit code 0.
+ * - Every other runtime: run the artifact unchanged, then the sandbox appends
+ *   `SMOKE_MARKER` after the real program stdout (in its own stream) so every
+ *   language produces the same terminal-grade GEN TEST contract.
  */
 
 import { findLanguage } from "@/lib/languages";
@@ -328,7 +329,7 @@ export function buildSmokeHarness(code: string, languageId: string): SmokeHarnes
   if (language.id === "javascript") return buildJs(code);
   if (language.id === "typescript" || language.id === "tsx") return buildTs(code);
   if (language.id === "python") return buildPython(code);
-  return { kind: "runtime", source: code, functions: [], requiresMarker: false };
+  return { kind: "runtime", source: code, functions: [], requiresMarker: true };
 }
 
 export interface SmokeRunOutcome {

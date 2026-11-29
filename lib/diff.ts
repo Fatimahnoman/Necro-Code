@@ -20,7 +20,9 @@ interface RawDiffLine {
   text: string;
 }
 
-const MAX_LCS_CELLS = 1_500_000;
+// 2,000 × 2,000 changed lines still fits in ~16 MB, so 1,000+ line artifacts
+// keep a real Myers/LCS diff instead of falling back to a remove/add block.
+const MAX_LCS_CELLS = 4_000_000;
 
 function splitLines(value: string): string[] {
   const normalized = value.replace(/\r\n?/g, "\n");

@@ -8,7 +8,8 @@ import type { RemoteRunResult } from "@/lib/runner";
 
 /** Offline, zero-hallucination fallback: real host toolchain in a temp dir. */
 const execFileAsync = promisify(execFile);
-const TIMEOUT_MS = 4_000;
+// Real compilers (Java, C++, Rust, Go) get a full 5s per step in a temp dir.
+const TIMEOUT_MS = 5_000;
 
 interface Step { command: string; args: string[] }
 interface Spec { filename?: string; tools: string[]; steps: Step[] }
@@ -41,7 +42,19 @@ async function run(command: string, args: string[], cwd: string): Promise<Outcom
 async function exists(command: string): Promise<boolean> {
   const checker = process.platform === "win32" ? "where" : "which";
   const result = await run(checker, [command], process.cwd());
-  return !result.missing && result.exitCode === 0;
+  if (result.missing || result.exitCode !== 0) return false;
+  if (process.platform === "win32") {
+    // The WindowsApps `bash.exe` shim only prints "no installed
+    // distributions". It is not a usable interpreter and must never be
+    // reported as a real local toolchain.
+    const paths = result.stdout
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .filter((line) => !line.toLowerCase().includes("\\windowsapps\\"));
+    return paths.length > 0;
+  }
+  return true;
 }
 
 async function first(candidates: string[]): Promise<string | null> {
@@ -239,7 +252,7 @@ export async function executeLocal(rawLanguage: string, rawCode: string): Promis
       exitCode: String(exitCode),
       duration: ((Date.now() - started) / 1000).toFixed(2),
       ran: true,
-      message: timedOut ? "Local " + language.label + " run exceeded the 4000ms limit." : undefined,
+      message: timedOut ? "Local " + language.label + " run exceeded the 5000ms limit." : undefined,
     };
   } catch (error) {
     return {

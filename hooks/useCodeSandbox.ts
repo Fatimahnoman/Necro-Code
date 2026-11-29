@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { findLanguage, type RunnerLanguage } from "@/lib/languages";
-import { executeLocalSql, isSqlFailure } from "@/lib/localSql";
+import { executeLocalSqlScript } from "@/lib/localSql";
+import { SMOKE_MARKER } from "@/lib/smokeTest";
 import type { RemoteRunResult } from "@/lib/runner";
 import { transform, type Transform } from "sucrase";
 
@@ -29,24 +30,48 @@ export type SandboxStatus =
 
 export type SandboxMode = "local" | "remote";
 
+/** `TEST SANDBOX` shows program streams only; `GEN TEST` adds the marker. */
+export type RunPurpose = "sandbox" | "smoke";
+
 export interface SandboxState {
   status: SandboxStatus;
   mode: SandboxMode | null;
   lines: SandboxLine[];
-  /** Remote runner exit code as a string (`"0"` = success); `null` locally. */
+  /** Remote runner exit code as a string (`"0"` = success); `"0"` locally. */
   exitCode: string | null;
 }
 
 const LOCAL_TIMEOUT_MS = 5_000;
 const PYODIDE_TIMEOUT_MS = 5_000;
-const REMOTE_TIMEOUT_MS = 5_000;
+// Browser runtimes stay at 5s; cloud compilers need room for the 10s chain.
+const REMOTE_TIMEOUT_MS = 30_000;
 const MAX_LINES = 120;
 
 const BROWSER_JS = new Set(["javascript", "typescript", "tsx"]);
 
+/**
+ * Browser worker protocol. Every worker — JavaScript, transpiled TypeScript /
+ * TSX and Pyodide — speaks exactly this schema:
+ *
+ *   { kind: "stdout" | "stderr", text: string }   // one line, posted at once
+ *   { kind: "done", text: "0" | "1" | "unavailable" } // exit status
+ *
+ * Posting one message per line and waiting for `done` before terminating is
+ * what guarantees zero dropped stdout lines.
+ */
+type WorkerMessage =
+  | { kind: "stdout" | "stderr"; text: string }
+  | { kind: "done"; text: string };
+
 /** Web Worker for JavaScript / transpiled TypeScript / transpiled TSX. */
 const JS_WORKER_SOURCE = String.raw`
-let __necroLogCount = 0;
+let __necroStdoutLines = 0;
+
+const emit = (kind, text) => {
+  const lines = String(text).replace(/\r\n?/g, "\n").split("\n");
+  if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+  for (const line of lines) self.postMessage({ kind, text: line });
+};
 
 const formatValue = (value, depth, seen) => {
   if (value === null) return "null";
@@ -81,20 +106,19 @@ const formatValue = (value, depth, seen) => {
 };
 
 const formatArgument = (value) => typeof value === "string" ? value : formatValue(value);
-
-const emit = (kind, args) => {
-  self.postMessage({
-    type: "line",
-    kind,
-    text: args.map(formatArgument).join(" "),
-  });
+const postArguments = (kind, args) => {
+  const text = args.map(formatArgument).join(" ");
+  if (kind === "stdout") __necroStdoutLines += 1;
+  emit(kind, text);
 };
 
-console.log = (...args) => { __necroLogCount += 1; emit("log", args); };
-console.info = (...args) => emit("info", args);
-console.warn = (...args) => emit("warn", args);
-console.error = (...args) => emit("error", args);
-console.debug = (...args) => emit("debug", args);
+// Installed BEFORE the artifact executes. Every argument is serialized and
+// posted immediately; buffering until the end is what used to drop output.
+console.log = (...args) => postArguments("stdout", args);
+console.info = (...args) => postArguments("stdout", args);
+console.warn = (...args) => postArguments("stdout", args);
+console.debug = (...args) => postArguments("stdout", args);
+console.error = (...args) => postArguments("stderr", args);
 
 const seal = (name) => {
   try {
@@ -151,55 +175,86 @@ const sampleArg = (param, index) => {
   return index === 0 ? "wraith" : 1;
 };
 
+/** Auto-invoke only the first safe top-level function when nothing printed. */
 const autoCall = async (api, source, names) => {
-  if (__necroLogCount > 0 || names.length === 0) return;
+  if (__necroStdoutLines > 0 || names.length === 0) return false;
   for (const name of names) {
     const fn = api[name];
     if (typeof fn !== "function") continue;
     const args = parameterNames(source, name).map(sampleArg);
-    const label = name + "(" + args.map(formatArgument).join(", ") + ")";
+    const label = name + "(" + args.map(formatValue).join(", ") + ")";
     try {
       const value = await fn(...args);
-      emit("result", ["→ " + label + " => " + formatValue(value)]);
+      emit("stdout", "→ " + label + " => " + formatValue(value));
     } catch (error) {
-      emit("result", ["→ " + label + " threw " + formatValue(error)]);
+      emit("stdout", "→ " + label + " threw " + formatValue(error));
     }
+    return true;
   }
+  return false;
+};
+
+/** A pure-looking final expression, evaluated only when nothing was printed. */
+const finalExpression = (source) => {
+  const lines = source.split("\n").map((line) => line.trim()).filter(Boolean);
+  const last = lines[lines.length - 1] || "";
+  if (!last || /^(?:\/\/|\/\*|\*|#)/.test(last)) return null;
+  if (/^(?:const|let|var|function|class|if|else|for|while|do|switch|case|return|throw|import|export|try|catch|finally|interface|type|enum|break|continue|await\b)/.test(last)) return null;
+  if (/console\.|process\.|document\.|window\./.test(last)) return null;
+  if (/[{}]$/.test(last)) return null;
+  const cleaned = last.replace(/;$/, "").trim();
+  if (!cleaned || !/^(?:[A-Za-z_$][\w$]*|[0-9"'\(\[-])/.test(cleaned)) return null;
+  if (/\b(?:let|const|var)\s/.test(cleaned)) return null;
+  return cleaned;
 };
 
 self.onmessage = async (event) => {
   const code = event && event.data && event.data.code;
   if (typeof code !== "string") {
-    self.postMessage({ type: "done" });
+    self.postMessage({ kind: "done", text: "1" });
     return;
   }
 
+  const done = (text) => self.postMessage({ kind: "done", text });
   try {
     const names = extractFunctions(code);
     const apiReturn = names.length
       ? "return { " + names.map((name) => name + ": typeof " + name + " === \"function\" ? " + name + " : undefined").join(", ") + " };"
       : "return {};";
+    const expression = finalExpression(code);
+    const finale = expression
+      ? "try { return eval(" + JSON.stringify(expression) + "); } catch (__necroError) { return undefined; }"
+      : "return undefined;";
+
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
     const body = [
       "\"use strict\";",
-      "const process = { argv: [\"node\", \"artifact.js\", \"1\"], env: {}, stdout: { write: (text) => { String(text).split(\"\\n\").forEach((line, i, all) => { if (i === all.length - 1 && line === \"\") return; console.log(line); }); return true; } }, stderr: { write: (text) => { String(text).split(\"\\n\").forEach((line, i, all) => { if (i === all.length - 1 && line === \"\") return; console.error(line); }); return true; } } };",
+      "const process = { argv: [\"node\", \"artifact.js\", \"1\"], env: {}, exitCode: 0, stdout: { write: (text) => { emit(\"stdout\", String(text)); return true; } }, stderr: { write: (text) => { emit(\"stderr\", String(text)); return true; } } };",
       "const module = { exports: {} };",
       "const exports = module.exports;",
-      "const require = (name) => { throw new Error(\"External module \" + name + \" is not available inside the sandbox.\"); };",
+      "const React = { createElement: (type, props, ...children) => ({ type, props: props || {}, children }), jsx: (type, props) => ({ type, props: props || {} }), jsxs: (type, props) => ({ type, props: props || {} }), Fragment: \"Fragment\", useState: (initial) => [typeof initial === \"function\" ? initial() : initial, () => {}], useEffect: () => {}, useMemo: (factory) => typeof factory === \"function\" ? factory() : undefined, useRef: (initial) => ({ current: initial }), useCallback: (fn) => fn, version: \"18.0.0\" };",
+      "React.default = React;",
+      "const require = (name) => { if (/^(?:react|react-dom|react\\/jsx-runtime|react\\/jsx-dev-runtime|react-dom\\/client)$/.test(name)) return React; throw new Error(\"External module \" + name + \" is not available inside the sandbox.\"); };",
       "const __necroApi = await (async () => {",
       code,
       apiReturn,
       "})();",
-      "return __necroApi;",
+      "return { api: __necroApi, final: () => { " + finale + " } };",
     ].join("\n");
 
-    const fn = new AsyncFunction(body);
-    const api = await fn();
-    await autoCall(api, code, names);
-    self.postMessage({ type: "done" });
+    const result = await (new AsyncFunction(body))();
+    const called = await autoCall(result.api, code, names);
+    if (!called && __necroStdoutLines === 0) {
+      let value;
+      try { value = result.final(); } catch {}
+      if (value !== undefined) {
+        emit("stdout", "→ " + (expression || "expression") + " => " + formatValue(value));
+      }
+    }
+    done("0");
   } catch (error) {
-    emit("error", [error]);
-    self.postMessage({ type: "done" });
+    emit("stderr", error instanceof Error ? (error.stack || error.message) : String(error));
+    done("1");
   }
 };
 `;
@@ -208,10 +263,8 @@ self.onmessage = async (event) => {
 const PY_WORKER_SOURCE = String.raw`
 const emit = (kind, text) => {
   const lines = String(text).replace(/\r\n?/g, "\n").split("\n");
-  lines.forEach((line, index) => {
-    if (index === lines.length - 1 && line === "") return;
-    self.postMessage({ type: "line", kind, text: line });
-  });
+  if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+  for (const line of lines) self.postMessage({ kind, text: line });
 };
 
 const PYODIDE_SOURCES = [
@@ -238,30 +291,28 @@ const loadPyodide = async () => {
 self.onmessage = async (event) => {
   const code = event && event.data && event.data.code;
   if (typeof code !== "string") {
-    self.postMessage({ type: "done" });
+    self.postMessage({ kind: "done", text: "1" });
     return;
   }
 
   let pyodide;
   try {
     pyodide = await loadPyodide();
-  } catch (error) {
-    self.postMessage({
-      type: "runtime-unavailable",
-      message: error instanceof Error ? error.message : String(error),
-    });
-    self.postMessage({ type: "done" });
+  } catch {
+    // Runtime loading is infrastructure, not program output: signal the
+    // fallback silently so the terminal shows only the artifact's own streams.
+    self.postMessage({ kind: "done", text: "unavailable" });
     return;
   }
 
   try {
-    pyodide.setStdout({ batched: (text) => emit("log", text) });
-    pyodide.setStderr({ batched: (text) => emit("error", text) });
+    pyodide.setStdout({ batched: (text) => emit("stdout", text) });
+    pyodide.setStderr({ batched: (text) => emit("stderr", text) });
     await pyodide.runPythonAsync(code);
-    self.postMessage({ type: "done" });
+    self.postMessage({ kind: "done", text: "0" });
   } catch (error) {
-    emit("error", error instanceof Error ? (error.stack || error.message) : String(error));
-    self.postMessage({ type: "done" });
+    emit("stderr", error instanceof Error ? (error.stack || error.message) : String(error));
+    self.postMessage({ kind: "done", text: "1" });
   }
 };
 `;
@@ -275,11 +326,8 @@ const IDLE: SandboxState = {
 
 function splitOutput(text: string): string[] {
   if (!text) return [];
-  return text
-    .replace(/\r\n?/g, "\n")
-    .replace(/\s+$/, "")
-    .split("\n")
-    .map((line) => line.replace(/\s+$/, ""));
+  const normalized = text.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+  return normalized.length > 0 ? normalized.split("\n") : [];
 }
 
 function transpileForWorker(code: string, languageId: string): string {
@@ -299,6 +347,10 @@ function transpileForWorker(code: string, languageId: string): string {
       `TypeScript compile failed: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
+}
+
+function hasMarker(lines: SandboxLine[]): boolean {
+  return lines.some((line) => line.text.trim() === SMOKE_MARKER);
 }
 
 export function useCodeSandbox() {
@@ -358,40 +410,18 @@ export function useCodeSandbox() {
   );
 
   const startRemote = useCallback(
-    (code: string, language: RunnerLanguage, announce: boolean) => {
+    (code: string, language: RunnerLanguage, purpose: RunPurpose) => {
       const controller = new AbortController();
       remoteAbortRef.current = controller;
 
-      if (announce) {
-        setState({
-          status: "running",
-          mode: "remote",
-          exitCode: null,
-          lines: [
-            {
-              kind: "system",
-              text: `» Sending the purified ${language.label} artifact to the dual-cloud pyre…`,
-            },
-            ...(language.note
-              ? [{ kind: "system" as SandboxLineKind, text: `⚠ ${language.note}` }]
-              : []),
-            {
-              kind: "system",
-              text: "⚠ Paiza.IO first, Piston fallback, then the host toolchain. No output is invented.",
-            },
-          ],
-        });
-      } else {
-        appendMany([{ kind: "system", text: "» Falling back to the server runner…" }], "running");
-      }
+      // Every run starts from a clean slate — otherwise a previous TEST
+      // SANDBOX run leaks into GEN TEST and the smoke badge reads stale data.
+      setState({ status: "running", mode: "remote", exitCode: null, lines: [] });
 
       clearTimer();
       timerRef.current = window.setTimeout(() => {
         controller.abort();
-        appendMany(
-          [{ kind: "system", text: "⏱ 5.0s remote limit reached — the request was aborted." }],
-          "timeout",
-        );
+        setState((prev) => ({ ...prev, status: "timeout" }));
       }, REMOTE_TIMEOUT_MS);
 
       void (async () => {
@@ -404,46 +434,27 @@ export function useCodeSandbox() {
           });
 
           const payload = (await response.json().catch(() => ({}))) as Partial<RemoteRunResult>;
-
           if (!response.ok && !payload.message) {
             throw new Error(`The remote pyre rejected the artifact (HTTP ${response.status}).`);
           }
 
           const lines: SandboxLine[] = [];
-          const runner = payload.transport ? ` (${payload.transport})` : "";
+          // Pure program streams first — no banner, no invented result line.
+          for (const text of splitOutput(payload.build ?? "")) lines.push({ kind: "warn", text });
+          for (const text of splitOutput(payload.stdout ?? "")) lines.push({ kind: "log", text });
+          for (const text of splitOutput(payload.stderr ?? "")) lines.push({ kind: "error", text });
 
-          for (const [text, kind] of [
-            ...splitOutput(payload.build ?? "").map((line) => [line, "warn"] as const),
-            ...splitOutput(payload.stdout ?? "").map((line) => [line, "log"] as const),
-            ...splitOutput(payload.stderr ?? "").map((line) => [line, "error"] as const),
-          ]) {
-            lines.push({ kind, text });
+          const ok = Boolean(payload.ok);
+          if (purpose === "smoke" && ok && !hasMarker(lines)) {
+            lines.push({ kind: "log", text: SMOKE_MARKER });
           }
 
-          if (payload.exitCode !== null && payload.exitCode !== undefined) {
-            lines.push({
-              kind: "system",
-              text: `» exit ${payload.exitCode}${payload.duration ? ` · ${payload.duration}s` : ""}${runner}`,
-            });
-          }
-
-          if (payload.message) {
-            lines.push({
-              kind: payload.status === "timeout" ? "system" : "error",
-              text: payload.message,
-            });
-          } else if (!payload.ok) {
-            lines.push({
-              kind: "error",
-              text: `✗ ${payload.languageLabel ?? language.label} run failed${runner}`,
-            });
-          }
-
-          if (payload.ok) {
-            lines.push({
-              kind: "result",
-              text: `✓ ${payload.languageLabel ?? language.label} run complete${runner}`,
-            });
+          if (payload.status === "timeout") {
+            lines.push({ kind: "error", text: payload.message ?? "The runner hit its execution limit." });
+          } else if (!ok && payload.message) {
+            lines.push({ kind: "error", text: payload.message });
+          } else if (!ok) {
+            lines.push({ kind: "error", text: `✗ ${payload.languageLabel ?? language.label} run failed` });
           }
 
           const exitCode =
@@ -453,21 +464,12 @@ export function useCodeSandbox() {
           setState((prev) => ({ ...prev, exitCode }));
           appendMany(
             lines,
-            payload.ok
-              ? "complete"
-              : payload.status === "timeout"
-                ? "timeout"
-                : "error",
+            ok ? "complete" : payload.status === "timeout" ? "timeout" : "error",
           );
         } catch (error) {
           if (controller.signal.aborted) return;
           appendMany(
-            [
-              {
-                kind: "error",
-                text: error instanceof Error ? error.message : "The remote pyre did not answer.",
-              },
-            ],
+            [{ kind: "error", text: error instanceof Error ? error.message : "The remote pyre did not answer." }],
             "error",
           );
         } finally {
@@ -480,7 +482,7 @@ export function useCodeSandbox() {
   );
 
   const runJs = useCallback(
-    (code: string, language: RunnerLanguage) => {
+    (code: string, language: RunnerLanguage, purpose: RunPurpose) => {
       let executable: string;
       try {
         executable = transpileForWorker(code, language.id);
@@ -488,35 +490,14 @@ export function useCodeSandbox() {
         setState({
           status: "error",
           mode: "local",
-          exitCode: null,
-          lines: [
-            {
-              kind: "system",
-              text: `» Transpiling the purified ${language.label} artifact…`,
-            },
-            {
-              kind: "error",
-              text: error instanceof Error ? error.message : String(error),
-            },
-          ],
+          exitCode: "1",
+          lines: [{ kind: "error", text: error instanceof Error ? error.message : String(error) }],
         });
         return;
       }
 
-      setState({
-        status: "running",
-        mode: "local",
-        exitCode: null,
-        lines: [
-          {
-            kind: "system",
-            text:
-              language.id === "javascript"
-                ? "» Sealing the purified JavaScript artifact inside an isolated Web Worker…"
-                : `» Transpiled ${language.label} → JavaScript inside an isolated Web Worker…`,
-          },
-        ],
-      });
+      // No decorative banner: TEST SANDBOX shows the program's own streams.
+      setState({ status: "running", mode: "local", exitCode: "0", lines: [] });
 
       try {
         const blob = new Blob([JS_WORKER_SOURCE], { type: "text/javascript" });
@@ -525,43 +506,52 @@ export function useCodeSandbox() {
         const worker = new Worker(url);
         workerRef.current = worker;
 
-        worker.onmessage = (event: MessageEvent) => {
-          const data = event.data as {
-            type?: string;
-            kind?: SandboxLineKind;
-            text?: string;
-          };
-          if (data.type === "line" && data.kind && typeof data.text === "string") {
+        worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
+          const data = event.data;
+          if (data?.kind === "stdout" || data?.kind === "stderr") {
+            const text = typeof data.text === "string" ? data.text : "";
+            if (!text) return;
             setState((prev) => ({
               ...prev,
-              status: data.kind === "error" ? "error" : prev.status,
-              lines: [...prev.lines, { kind: data.kind!, text: data.text! }].slice(-MAX_LINES),
+              lines: [
+                ...prev.lines,
+                {
+                  kind: (data.kind === "stderr" ? "error" : "log") as SandboxLineKind,
+                  text,
+                },
+              ].slice(-MAX_LINES),
             }));
             return;
           }
-          if (data.type === "done") {
+
+          if (data?.kind === "done") {
+            // Terminate ONLY after `done` has been processed (or the 5s timer).
             clearTimer();
             if (workerRef.current === worker) cleanupWorker();
+            const failed = data.text === "1";
             setState((prev) => ({
               ...prev,
-              status: prev.status === "error" ? "error" : "complete",
+              status: failed ? "error" : "complete",
+              exitCode: failed ? "1" : "0",
+              lines: purpose === "smoke" && !failed && !hasMarker(prev.lines)
+                ? [...prev.lines, { kind: "log" as SandboxLineKind, text: SMOKE_MARKER }].slice(-MAX_LINES)
+                : prev.lines,
             }));
           }
         };
 
         worker.onerror = (event) => {
+          clearTimer();
           append({ kind: "error", text: event.message || "The sandbox worker collapsed." });
-          setState((prev) => ({ ...prev, status: "error" }));
-          stop();
+          if (workerRef.current === worker) cleanupWorker();
+          setState((prev) => ({ ...prev, status: "error", exitCode: "1" }));
         };
 
         timerRef.current = window.setTimeout(() => {
-          append({
-            kind: "system",
-            text: `⏱ ${LOCAL_TIMEOUT_MS / 1000}.0s limit reached — the worker was terminated.`,
-          });
-          setState((prev) => ({ ...prev, status: "timeout" }));
-          stop();
+          // No synthetic line: a timeout is a status, not program stdout.
+          setState((prev) => ({ ...prev, status: "timeout", exitCode: "1" }));
+          clearTimer();
+          if (workerRef.current === worker) cleanupWorker();
         }, LOCAL_TIMEOUT_MS);
 
         worker.postMessage({ code: executable });
@@ -570,7 +560,7 @@ export function useCodeSandbox() {
           kind: "error",
           text: error instanceof Error ? error.message : "This browser refused to open the sandbox.",
         });
-        setState((prev) => ({ ...prev, status: "error" }));
+        setState((prev) => ({ ...prev, status: "error", exitCode: "1" }));
         stop();
       }
     },
@@ -578,15 +568,8 @@ export function useCodeSandbox() {
   );
 
   const runPython = useCallback(
-    (code: string, language: RunnerLanguage) => {
-      setState({
-        status: "running",
-        mode: "local",
-        exitCode: null,
-        lines: [
-          { kind: "system", text: "» Loading the local Pyodide runtime for real Python stdout/stderr…" },
-        ],
-      });
+    (code: string, language: RunnerLanguage, purpose: RunPurpose) => {
+      setState({ status: "running", mode: "local", exitCode: "0", lines: [] });
 
       try {
         const blob = new Blob([PY_WORKER_SOURCE], { type: "text/javascript" });
@@ -595,67 +578,53 @@ export function useCodeSandbox() {
         const worker = new Worker(url);
         workerRef.current = worker;
 
-        worker.onmessage = (event: MessageEvent) => {
-          const data = event.data as {
-            type?: string;
-            kind?: SandboxLineKind;
-            text?: string;
-            message?: string;
-          };
-
-          if (data.type === "line" && data.kind && typeof data.text === "string") {
+        worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
+          const data = event.data;
+          if (data?.kind === "stdout" || data?.kind === "stderr") {
+            const text = typeof data.text === "string" ? data.text : "";
+            if (!text) return;
             setState((prev) => ({
               ...prev,
-              status: data.kind === "error" ? "error" : prev.status,
-              lines: [...prev.lines, { kind: data.kind!, text: data.text! }].slice(-MAX_LINES),
+              lines: [
+                ...prev.lines,
+                {
+                  kind: (data.kind === "stderr" ? "error" : "log") as SandboxLineKind,
+                  text,
+                },
+              ].slice(-MAX_LINES),
             }));
             return;
           }
 
-          if (data.type === "runtime-unavailable") {
+          if (data?.kind === "done") {
             clearTimer();
             if (workerRef.current === worker) cleanupWorker();
-            appendMany(
-              [
-                {
-                  kind: "system",
-                  text: `⚠ ${data.message ?? "Pyodide is unavailable"}`,
-                },
-              ],
-              "running",
-            );
-            startRemote(code, language, false);
-            return;
-          }
-
-          if (data.type === "done") {
-            clearTimer();
-            if (workerRef.current === worker) cleanupWorker();
+            if (data.text === "unavailable") {
+              startRemote(code, language, purpose);
+              return;
+            }
+            const failed = data.text === "1";
             setState((prev) => ({
               ...prev,
-              status: prev.status === "error" ? "error" : "complete",
+              status: failed ? "error" : "complete",
+              exitCode: failed ? "1" : "0",
+              lines: purpose === "smoke" && !failed && !hasMarker(prev.lines)
+                ? [...prev.lines, { kind: "log" as SandboxLineKind, text: SMOKE_MARKER }].slice(-MAX_LINES)
+                : prev.lines,
             }));
           }
         };
 
-        worker.onerror = (event) => {
-          append({ kind: "error", text: event.message || "The Pyodide worker collapsed." });
-          setState((prev) => ({ ...prev, status: "error" }));
-          stop();
+        worker.onerror = () => {
+          clearTimer();
+          if (workerRef.current === worker) cleanupWorker();
+          setState((prev) => ({ ...prev, status: "error", exitCode: "1" }));
         };
 
         timerRef.current = window.setTimeout(() => {
           if (workerRef.current === worker) cleanupWorker();
-          appendMany(
-            [
-              {
-                kind: "system",
-                text: `⏱ ${PYODIDE_TIMEOUT_MS / 1000}.0s limit reached — the Python worker was terminated; using the server runner.`,
-              },
-            ],
-            "running",
-          );
-          startRemote(code, language, false);
+          // A timeout is a fallback trigger, not a line of program output.
+          startRemote(code, language, purpose);
         }, PYODIDE_TIMEOUT_MS);
 
         worker.postMessage({ code });
@@ -664,42 +633,34 @@ export function useCodeSandbox() {
           kind: "error",
           text: error instanceof Error ? error.message : "This browser refused to open Pyodide.",
         });
-        setState((prev) => ({ ...prev, status: "error" }));
+        setState((prev) => ({ ...prev, status: "error", exitCode: "1" }));
         stop();
       }
     },
-    [append, appendMany, cleanupWorker, clearTimer, startRemote, stop],
+    [append, cleanupWorker, clearTimer, startRemote, stop],
   );
 
   const runSql = useCallback(
-    (code: string, language: RunnerLanguage) => {
-      setState({
-        status: "running",
-        mode: "local",
-        exitCode: null,
-        lines: [
-          { kind: "system", text: "» Executing the SQL ritual in a local in-memory engine…" },
-        ],
-      });
+    (code: string, _language: RunnerLanguage, purpose: RunPurpose) => {
+      setState({ status: "running", mode: "local", exitCode: "0", lines: [] });
 
-      const result = executeLocalSql(code);
-      if (isSqlFailure(result)) {
-        appendMany([{ kind: "error", text: result.error }], "error");
+      const script = executeLocalSqlScript(code);
+      if (script.error) {
+        appendMany([{ kind: "error", text: script.error }], "error");
         return;
       }
 
       const lines: SandboxLine[] = [];
-      if (result.columns.length > 0) {
-        lines.push({ kind: "result", text: result.columns.join(" | ") });
-        for (const row of result.rows) {
-          lines.push({ kind: "log", text: row.join(" | ") });
+      // Bare pipe-delimited rows only — the same clean output as `print(...)`.
+      for (const result of script.results) {
+        if (result.columns.length > 0) {
+          for (const row of result.rows) {
+            lines.push({ kind: "log", text: row.join("|") });
+          }
         }
-        lines.push({
-          kind: "system",
-          text: `(${result.rows.length} row${result.rows.length === 1 ? "" : "s"})`,
-        });
-      } else if (result.message) {
-        lines.push({ kind: "log", text: result.message });
+      }
+      if (purpose === "smoke" && !hasMarker(lines)) {
+        lines.push({ kind: "log", text: SMOKE_MARKER });
       }
       appendMany(lines, "complete");
     },
@@ -707,24 +668,24 @@ export function useCodeSandbox() {
   );
 
   const run = useCallback(
-    (code: string, rawLanguage: string = "javascript") => {
+    (code: string, rawLanguage: string = "javascript", purpose: RunPurpose = "sandbox") => {
       stop();
       if (code.trim().length === 0) return;
 
       const language = findLanguage(rawLanguage);
       if (BROWSER_JS.has(language.id)) {
-        runJs(code, language);
+        runJs(code, language, purpose);
         return;
       }
       if (language.id === "python") {
-        runPython(code, language);
+        runPython(code, language, purpose);
         return;
       }
       if (language.id === "sql") {
-        runSql(code, language);
+        runSql(code, language, purpose);
         return;
       }
-      startRemote(code, language, true);
+      startRemote(code, language, purpose);
     },
     [runJs, runPython, runSql, startRemote, stop],
   );
@@ -736,7 +697,7 @@ export function useCodeSandbox() {
   const reject = useCallback(
     (lines: SandboxLine[]) => {
       stop();
-      setState({ status: "error", mode: null, lines, exitCode: null });
+      setState({ status: "error", mode: null, lines, exitCode: "1" });
     },
     [stop],
   );

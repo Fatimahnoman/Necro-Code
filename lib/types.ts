@@ -48,6 +48,10 @@ export interface BugFinding {
   hint: string;
   fixable: boolean;
   snippet: string;
+  /** Stable bug class used by live diagnostics (syntax/runtime/security/…). */
+  category?: string;
+  /** Exact repair applied or recommended by the exorcism engine. */
+  fix?: string;
 }
 
 /** A corruption that was actually neutralised by an automatic sigil. */

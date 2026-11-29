@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, FileText, FlaskConical, Loader2, Play, ScrollText, SquareTerminal, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EXPORT_ICONS, ExportMenu, type ExportMenuItem } from "@/components/ExportMenu";
 import { diffLines, diffStats, type DiffLine } from "@/lib/diff";
 import { checkRuntimeMatch, findLanguage } from "@/lib/languages";
@@ -44,16 +44,17 @@ const TAB_SELECTED: Record<GrimoireTab, string> = {
 const SANDBOX_DOT: Record<"running" | "complete" | "error" | "timeout", string> = { running: "animate-pulse bg-haunt-glow", complete: "bg-neon", error: "bg-crimson", timeout: "bg-amber-300" };
 const SANDBOX_COLOR: Record<SandboxLineKind, string> = { log: "text-zinc-200", info: "text-spectral", warn: "text-amber-300", error: "text-crimson", debug: "text-zinc-300", result: "text-neon", system: "text-haunt/80" };
 const SANDBOX_GLYPH: Record<SandboxLineKind, string> = { log: "›", info: "i", warn: "!", error: "✗", debug: "·", result: "←", system: "◆" };
-function DiffRow({ line }: { line: DiffLine }) {
+/** Memoised so 1,000+ line diffs scroll without re-rendering unchanged rows. */
+const DiffRow = memo(function DiffRow({ line }: { line: DiffLine }) {
   return (
-    <div data-diff-kind={line.kind} className={`flex gap-1.5 border-l-2 px-1 py-0.5 ${DIFF_ROW[line.kind]}`}>
+    <div data-diff-kind={line.kind} className={`flex gap-1.5 border-l-2 px-1 py-0.5 [content-visibility:auto] [contain-intrinsic-size:22px] ${DIFF_ROW[line.kind]}`}>
       <span className="w-7 shrink-0 select-none text-right text-[12px] text-zinc-400">{line.oldLine ?? ""}</span>
       <span className="w-7 shrink-0 select-none text-right text-[12px] text-zinc-400">{line.newLine ?? ""}</span>
       <span className="w-2.5 shrink-0 select-none text-center font-bold">{DIFF_SIGN[line.kind]}</span>
       <span className="min-w-0 whitespace-pre-wrap break-words">{line.text.length > 0 ? line.text : " "}</span>
     </div>
   );
-}
+});
 
 export function Terminal({ logs, running, scanlines = true, summary, finalCode, originalCode, findings, appliedFixes, engine, language, filename, onCopied, onExported, onSandbox, autoDemoNonce, autoRunNonce }: {
   logs: AgentEvent[]; running: boolean; scanlines?: boolean; summary: ExorcismSummary | null; finalCode: string | null; originalCode: string | null;
@@ -74,7 +75,7 @@ export function Terminal({ logs, running, scanlines = true, summary, finalCode, 
   useEffect(() => {
     if (testStatus !== "running" || !testHarness) return;
     if (sandboxStatus === "idle" || sandboxStatus === "running") return;
-    const passed = smokePassed(testHarness, { status: sandboxStatus, exitCode: sandboxExitCode, local: sandboxMode === "local", stdoutLines: sandboxLines.filter((l) => l.kind === "log").map((l) => l.text) });
+    const passed = smokePassed(testHarness, { status: sandboxStatus, exitCode: sandboxExitCode, local: sandboxMode === "local", stdoutLines: sandboxLines.filter((l) => l.kind === "log" || l.kind === "result").map((l) => l.text) });
     setTestStatus(passed ? "passed" : "failed");
   }, [sandboxExitCode, sandboxLines, sandboxMode, sandboxStatus, testHarness, testStatus]);
 
@@ -140,7 +141,7 @@ export function Terminal({ logs, running, scanlines = true, summary, finalCode, 
   const handleGenerateTest = useCallback(() => {
     if (!finalCode) return; setView("sandbox");
     if (!preflight(finalCode)) { setTestStatus("idle"); setTestHarness(null); return; }
-    const harness = buildSmokeHarness(finalCode, language); setTestHarness(harness); setTestStatus("running"); runSandbox(harness.source, language);
+    const harness = buildSmokeHarness(finalCode, language); setTestHarness(harness); setTestStatus("running"); runSandbox(harness.source, language, "smoke");
   }, [finalCode, language, preflight, runSandbox]);
   useEffect(() => { if (!autoDemoNonce || !finalCode || running || !summary) return; setView("diff"); }, [autoDemoNonce, finalCode, running, summary]);
   useEffect(() => {
@@ -233,14 +234,17 @@ export function Terminal({ logs, running, scanlines = true, summary, finalCode, 
           {running && <div className="flex gap-2 py-1"><span className="text-crimson">›</span><motion.span className="inline-block h-3.5 w-1.5 bg-crimson" animate={{ opacity: [1, 0, 1] }} transition={{ duration: 0.85, repeat: Infinity }} /></div>}
         </div>
       ) : view === "diff" ? (
-        <div ref={scrollRef} id="grimoire-panel" role="tabpanel" aria-labelledby="grimoire-tab-diff" className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2 font-mono text-[13px] leading-relaxed">
+        <div ref={scrollRef} id="grimoire-panel" role="tabpanel" aria-labelledby="grimoire-tab-diff" data-diff-total={diff.length} aria-label={canDiff ? `Full-file spectral diff, ${diff.length} lines, ${stats.removed} removed, ${stats.added} added` : "Spectral diff"} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scroll-smooth p-2 font-mono text-[13px] leading-relaxed">
           {!canDiff ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-zinc-400"><FileText className="h-6 w-6 text-haunt/60" aria-hidden /><p className="font-sans text-[12px] font-semibold uppercase tracking-[0.2em]">{running ? "Spectral diff forming" : "No artifact to compare"}</p></div>
           ) : !hasChanges ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-center"><Check className="h-6 w-6 text-neon" aria-hidden /><p className="font-sans text-[12px] font-semibold uppercase tracking-[0.2em] text-neon/80">No spectral residue</p></div>
           ) : (
             <div className="space-y-px">
-              <div className="mb-2 flex items-center justify-between rounded-md border border-white/10 bg-black/35 px-2 py-1.5 font-mono text-[12px] uppercase tracking-[0.12em] text-zinc-300"><span>original → purified</span><span className="flex gap-2"><span className="text-crimson">-{stats.removed}</span><span className="text-neon">+{stats.added}</span></span></div>
+              <div data-diff-removed={stats.removed} data-diff-added={stats.added} className="mb-2 flex items-center justify-between rounded-md border border-white/10 bg-black/35 px-2 py-1.5 font-mono text-[12px] uppercase tracking-[0.12em] text-zinc-300">
+                <span>original → purified · full file · {diff.length} lines</span>
+                <span className="flex gap-2"><span className="text-crimson">-{stats.removed}</span><span className="text-neon">+{stats.added}</span></span>
+              </div>
               {diff.map((line, index) => <DiffRow key={`${line.kind}-${line.oldLine ?? "x"}-${line.newLine ?? "x"}-${index}`} line={line} />)}
             </div>
           )}

@@ -1,8 +1,9 @@
 import type { NextRequest } from "next/server";
-import { analyzeCode, exorciseCode } from "@/lib/analyzer";
+import { exorciseArtifact } from "@/lib/exorcist";
 import {
   type ApiSigils,
   hasLiveSigils,
+  resolveSigils,
   sigilsFromHeaders,
 } from "@/lib/apiSigils";
 import { DEFAULT_CURSED_CODE } from "@/lib/cursedCode";
@@ -34,11 +35,13 @@ export const runtime = "nodejs";
 // Allow long rituals on serverless hosts (large snippets, many findings).
 export const maxDuration = 60;
 
-const MAX_CODE_CHARS = 24_000;
+// Full-file rituals: 1,000+ line artifacts must survive intact. These limits
+// are generous guards against abusive payloads, not slicing limits.
+const MAX_CODE_CHARS = 400_000;
 const MAX_DIRECTIVE_CHARS = 500;
-const MAX_SCAN_LOGS = 18;
-const MAX_FIX_LOGS = 18;
-const MAX_CODE_LINES = 260;
+const MAX_SCAN_LOGS = 60;
+const MAX_FIX_LOGS = 60;
+const MAX_CODE_LINES = 4_000;
 
 interface ScriptStep {
   phase: AgentPhase;
@@ -319,7 +322,7 @@ function buildScript(
       nodeStatus: "active",
       level: "code",
       message: line,
-      delay: 22,
+      delay: 1,
     });
   }
   if (fixedLines.length > MAX_CODE_LINES) {
@@ -396,27 +399,6 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function passThroughReport(code: string): ExorcismReport {
-  const original = code.replace(/\r\n?/g, "\n");
-  return {
-    original,
-    fixed: original,
-    findings: [],
-    appliedFixes: [],
-    remaining: [],
-    summary: {
-      detected: 0,
-      fixed: 0,
-      unresolved: 0,
-      lines: original.length === 0 ? 0 : original.split("\n").length,
-      chars: original.length,
-      critical: 0,
-      warning: 0,
-      info: 0,
-    },
-  };
-}
-
 async function handle(
   rawCode: string,
   rawDirective: string,
@@ -431,9 +413,9 @@ async function handle(
   const analyzerLanguage = isAnalyzerLanguage(language);
   const runnerLanguage = findLanguage(language);
 
-  const baseReport = analyzerLanguage
-    ? exorciseCode(code)
-    : passThroughReport(code);
+  // Built-in engine first, for every language and every file size. The live
+  // engine is an optional extra pass and is itself re-verified below.
+  const baseReport = exorciseArtifact(code, language);
   const liveAttempted = hasLiveSigils(sigils);
   const live = liveAttempted
     ? await tryLiveExorcism({
@@ -446,28 +428,34 @@ async function handle(
     : null;
 
   const engine = live?.engine ?? DEFAULT_ENGINE;
-  const fixed = live?.code ?? baseReport.fixed;
-  const remaining = analyzerLanguage
-    ? fixed === baseReport.fixed
-      ? baseReport.remaining
-      : analyzeCode(fixed)
-    : [];
+  const cleaned = live?.code ? exorciseArtifact(live.code, language) : baseReport;
+  const fixed = cleaned.fixed;
+  const remaining = cleaned.remaining;
+
+  const seenFixes = new Set<string>();
+  const appliedFixes = [...baseReport.appliedFixes, ...cleaned.appliedFixes].filter(
+    (fix) => {
+      const key = `${fix.id}:${fix.line}`;
+      if (seenFixes.has(key)) return false;
+      seenFixes.add(key);
+      return true;
+    },
+  );
+
   const summary: ExorcismSummary = {
     ...baseReport.summary,
-    fixed: analyzerLanguage
-      ? Math.max(0, baseReport.summary.detected - remaining.length)
-      : 0,
+    fixed: appliedFixes.filter(
+      (fix) =>
+        !remaining.some((bug) => bug.id === fix.id && bug.line === fix.line),
+    ).length,
     unresolved: remaining.length,
-    ...(analyzerLanguage
-      ? {
-          healthBefore: healthScore(baseReport.findings),
-          healthAfter: healthScore(remaining),
-        }
-      : {}),
+    healthBefore: healthScore(baseReport.findings),
+    healthAfter: healthScore(remaining),
   };
   const report: ExorcismReport = {
     ...baseReport,
     fixed,
+    appliedFixes,
     remaining,
     summary,
   };
@@ -551,7 +539,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     code,
     directive,
     language,
-    sigilsFromHeaders(req.headers),
+    resolveSigils(sigilsFromHeaders(req.headers)),
   );
 }
 
@@ -575,6 +563,6 @@ export async function POST(req: NextRequest): Promise<Response> {
     code,
     directive,
     language,
-    sigilsFromHeaders(req.headers),
+    resolveSigils(sigilsFromHeaders(req.headers)),
   );
 }

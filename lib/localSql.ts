@@ -290,7 +290,7 @@ function executeStatement(
     return { columns: [], rows: [], message: "OK" };
   }
 
-  const insert = /^INSERT\s+INTO\s+([\w.`"\[\]]+)\s*(?:\(([^)]*)\))?\s*VALUES\s+([\s\S]+)$/i.exec(
+  const insert = /^INSERT\s+INTO\s+([\w.`"\[\]]+)\s*(?:\(([^)]*)\))?\s*VALUES\s*([\s\S]+)$/i.exec(
     statement,
   );
   if (insert) {
@@ -435,24 +435,43 @@ function executeStatement(
   throw new Error(`Unsupported SQL statement: ${statement.slice(0, 80)}`);
 }
 
-export function executeLocalSql(input: string): SqlLocalResult {
+export interface SqlScriptResult {
+  /** One entry per successfully executed statement, in source order. */
+  results: SqlQueryResult[];
+  error?: string;
+}
+
+/**
+ * Execute a whole SQL script and keep the output of *every* statement.
+ * `TEST SANDBOX` uses this so `CREATE`, `INSERT`, `UPDATE`, `DELETE` and every
+ * `SELECT` all produce real terminal rows instead of only the final query.
+ */
+export function executeLocalSqlScript(input: string): SqlScriptResult {
   const tables = new Map<string, Table>();
   const statements = splitTopLevel(stripComments(input.replace(/\r\n?/g, "\n")), ";");
   if (statements.length === 0) {
-    return { error: "SQL ERROR: no executable statement found" };
+    return { results: [], error: "SQL ERROR: no executable statement found" };
   }
 
+  const results: SqlQueryResult[] = [];
   try {
-    let last: SqlQueryResult = { columns: [], rows: [] };
     for (const statement of statements) {
-      last = executeStatement(statement, tables);
+      results.push(executeStatement(statement, tables));
     }
-    return last;
+    return { results };
   } catch (error) {
     return {
+      results,
       error: `SQL ERROR: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
+}
+
+/** Backwards-compatible single-result access (the final statement). */
+export function executeLocalSql(input: string): SqlLocalResult {
+  const script = executeLocalSqlScript(input);
+  if (script.error) return { error: script.error };
+  return script.results.at(-1) ?? { columns: [], rows: [] };
 }
 
 export function isSqlFailure(result: SqlLocalResult): result is SqlFailure {

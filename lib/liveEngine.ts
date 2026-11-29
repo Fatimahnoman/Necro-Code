@@ -25,10 +25,19 @@ interface ProviderResponse {
   }>;
 }
 
+export interface LiveBug {
+  line: number;
+  severity: "critical" | "warning" | "info";
+  category: string;
+  message: string;
+  fix: string;
+}
+
 export interface LiveExorcism {
   code: string;
   engine: EngineInfo;
   note: string;
+  bugs: LiveBug[];
 }
 
 interface LiveExorcismInput {
@@ -39,6 +48,12 @@ interface LiveExorcismInput {
   language: string;
 }
 
+function envEndpoint(provider: ApiSigilProvider, fallback: string): string {
+  if (typeof process === "undefined") return fallback;
+  const override = process.env[`NECROCODE_${provider.toUpperCase()}_ENDPOINT`]?.trim();
+  return override || fallback;
+}
+
 function providerConfigs(): ProviderConfig[] {
   return API_SIGIL_META.map((provider) => {
     if (provider.id === "gemini") {
@@ -46,7 +61,10 @@ function providerConfigs(): ProviderConfig[] {
         id: "gemini",
         name: "Gemini",
         model: provider.model,
-        endpoint: `https://generativelanguage.googleapis.com/v1beta/models/${provider.model}:generateContent`,
+        endpoint: envEndpoint(
+          "gemini",
+          `https://generativelanguage.googleapis.com/v1beta/models/${provider.model}:generateContent`,
+        ),
       };
     }
     if (provider.id === "groq") {
@@ -54,14 +72,14 @@ function providerConfigs(): ProviderConfig[] {
         id: "groq",
         name: "Groq",
         model: provider.model,
-        endpoint: "https://api.groq.com/openai/v1/chat/completions",
+        endpoint: envEndpoint("groq", "https://api.groq.com/openai/v1/chat/completions"),
       };
     }
     return {
       id: "openrouter",
       name: "OpenRouter",
       model: provider.model,
-      endpoint: "https://openrouter.ai/api/v1/chat/completions",
+      endpoint: envEndpoint("openrouter", "https://openrouter.ai/api/v1/chat/completions"),
     };
   });
 }
@@ -69,15 +87,20 @@ function providerConfigs(): ProviderConfig[] {
 function buildSystemPrompt(): string {
   return [
     "You are NecroCode, an expert code exorcist and senior software engineer.",
-    "Rewrite the entire supplied artifact into a clean, working version.",
-    "Return ONLY the complete corrected source code.",
-    "Do not wrap the answer in markdown fences. Do not add commentary or explanations.",
-    "Preserve the original language and file type unless the user's ritual directive explicitly asks for a conversion.",
-    "The artifact may be any programming language; use the declared ARTIFACT LANGUAGE as ground truth.",
-    "Fix every bug you can, including the static findings supplied below.",
-    "Honor the user's ritual directive in addition to bug fixing.",
-    "Do not leave TODOs, placeholders, or omitted sections. Keep the artifact self-contained.",
-    "If the artifact contains browser or Node APIs, keep them intact; do not execute them.",
+    "Perform a thorough static AND semantic audit of the ENTIRE supplied file, regardless of its length or language.",
+    "Fix ALL syntax, runtime, security, memory, type and logic bugs. Preserve intended behaviour.",
+    "Preserve the declared ARTIFACT LANGUAGE and file type unless the ritual directive explicitly asks for a conversion.",
+    "Honor the ritual directive in addition to bug fixing.",
+    "Return the COMPLETE untruncated purified file: first line through last line, every line present.",
+    "NEVER emit placeholders such as `// ... rest of code ...`, `...`, `omitted`, `truncated`, or `same as above`.",
+    "Keep at least as many meaningful lines as the input unless the directive explicitly asks to shorten it.",
+    "Keep the artifact self-contained; do not execute browser or Node APIs.",
+    "",
+    "Respond with ONE valid JSON object and nothing else — no markdown fences, no prose:",
+    '{"code":"<complete corrected source>","bugs":[{"line":12,"severity":"critical","category":"logic","message":"off-by-one bound","fix":"use i < arr.length"}]}',
+    "Every bug you fixed must appear in `bugs` with its original line number, severity (critical|warning|info), category, message and the exact fix applied.",
+    "Do not put JSON inside the code string; the code string must be raw source text.",
+    "Never escape keywords: write `def`, `return`, `let` — never `\\def`, `\\return`, `\\let`.",
   ].join("\n");
 }
 
@@ -114,11 +137,128 @@ function extractCode(raw: string): string {
   return (fenced?.[1] ?? normalized).trim();
 }
 
+/** Accept the structured JSON contract; fall back to legacy raw-source replies. */
+function parseLiveResponse(raw: string): { code: string; bugs: LiveBug[] } {
+  const normalized = raw.replace(/\r\n?/g, "\n").replace(/^\uFEFF/, "").trim();
+  const fenced = normalized.match(/```(?:json)?[^\n]*\n([\s\S]*?)```/)?.[1] ?? normalized;
+
+  try {
+    const parsed = JSON.parse(fenced) as Record<string, unknown>;
+    const source = typeof parsed.code === "string"
+      ? parsed.code
+      : typeof parsed.source === "string" ? parsed.source : "";
+    if (source.length > 0) {
+      const bugs: LiveBug[] = Array.isArray(parsed.bugs)
+        ? parsed.bugs.flatMap((item): LiveBug[] => {
+            if (!item || typeof item !== "object") return [];
+            const bug = item as Record<string, unknown>;
+            const line = typeof bug.line === "number" && Number.isFinite(bug.line)
+              ? Math.max(1, Math.floor(bug.line)) : 1;
+            const severity =
+              bug.severity === "critical" || bug.severity === "info" ? bug.severity : "warning";
+            return [{
+              line,
+              severity,
+              category: typeof bug.category === "string" && bug.category.trim()
+                ? bug.category.trim().slice(0, 80) : "logic",
+              message: typeof bug.message === "string" && bug.message.trim()
+                ? bug.message.trim().slice(0, 600) : "The live engine repaired this defect.",
+              fix: typeof bug.fix === "string" && bug.fix.trim()
+                ? bug.fix.trim().slice(0, 600) : "Applied the live engine's full-file rewrite.",
+            }];
+          })
+        : [];
+      return { code: extractCode(source), bugs };
+    }
+  } catch {
+    // A provider that ignored the JSON contract may still have sent raw code.
+  }
+
+  return { code: extractCode(raw), bugs: [] };
+}
+
+const STRAY_KEYWORD_ESCAPE =
+  /\\(?:def|class|if|elif|else|for|while|return|import|from|async|await|let|const|var|function|fn|func|package|public|private|int|float|double|void|echo|print)\b/;
+
 function usableCode(code: string): boolean {
   if (code.length === 0 || code.length > MAX_LIVE_OUTPUT_CHARS) return false;
+  // A malformed JSON reply can leave `\def`, `\return`, etc. in the source.
+  if (STRAY_KEYWORD_ESCAPE.test(code)) return false;
+  if (code.includes("\u0000")) return false;
   // Reject prose-only replies from a model that ignored the output contract.
   if (!/[;{}()=]/.test(code) && code.split("\n").length < 3) return false;
   return true;
+}
+
+export interface LiveRewriteCheck {
+  ok: boolean;
+  reason: string;
+  originalLines: number;
+  candidateLines: number;
+}
+
+const PLACEHOLDER = /(?:\/\/|#|--|\/\*)\s*\.{3,}|rest of (?:the )?code|remaining (?:code|lines)|omitted for brevity|(?:was )?truncated|same as above/i;
+
+function meaningfulLines(code: string): number {
+  return code.split("\n").filter((line) => line.trim().length > 0).length;
+}
+
+/**
+ * Large artifacts are where live providers most often truncate. Reject any
+ * rewrite that drops lines, carries a placeholder, or has unbalanced braces;
+ * the caller then falls back to the deterministic full-file engine.
+ */
+export function validateFullRewrite(
+  original: string,
+  candidate: string,
+  language: string,
+): LiveRewriteCheck {
+  const source = original.replace(/\r\n?/g, "\n");
+  const rewritten = candidate.replace(/\r\n?/g, "\n");
+  const originalLines = meaningfulLines(source);
+  const candidateLines = meaningfulLines(rewritten);
+
+  if (rewritten.trim().length === 0) {
+    return { ok: false, reason: "the live engine returned an empty artifact", originalLines, candidateLines };
+  }
+  if (PLACEHOLDER.test(rewritten)) {
+    return { ok: false, reason: "the live engine emitted an ellipsis/placeholder", originalLines, candidateLines };
+  }
+  if (candidateLines < originalLines) {
+    return {
+      ok: false,
+      reason: `the live rewrite dropped ${originalLines - candidateLines} meaningful lines`,
+      originalLines,
+      candidateLines,
+    };
+  }
+
+  if (
+    ["javascript", "typescript", "tsx", "c", "cpp", "java", "csharp", "go", "rust", "php", "kotlin", "swift", "scala"].includes(
+      language,
+    )
+  ) {
+    const stripped = rewritten.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "");
+    let balance = 0;
+    let parens = 0;
+    for (const char of stripped) {
+      if (char === "{") balance += 1;
+      else if (char === "}") balance -= 1;
+      else if (char === "(") parens += 1;
+      else if (char === ")") parens -= 1;
+      if (balance < 0 || parens < 0) break;
+    }
+    if (balance !== 0 || parens !== 0) {
+      return {
+        ok: false,
+        reason: "the live rewrite has unbalanced braces/parentheses (truncated output)",
+        originalLines,
+        candidateLines,
+      };
+    }
+  }
+
+  return { ok: true, reason: "", originalLines, candidateLines };
 }
 
 async function requestProvider(
@@ -150,7 +290,7 @@ async function requestProvider(
               contents: [{ role: "user", parts: [{ text: user }] }],
               generationConfig: {
                 temperature: 0.1,
-                maxOutputTokens: 8192,
+                maxOutputTokens: 16384,
               },
             }
           : {
@@ -160,7 +300,7 @@ async function requestProvider(
                 { role: "user", content: user },
               ],
               temperature: 0.1,
-              max_tokens: 8192,
+              max_tokens: 16384,
               stream: false,
             },
       ),
@@ -207,13 +347,22 @@ export async function tryLiveExorcism(
     const raw = await requestProvider(provider, key, system, user);
     if (!raw) continue;
 
-    const code = extractCode(raw);
+    const parsed = parseLiveResponse(raw);
+    const code = parsed.code;
     if (!usableCode(code)) continue;
+
+    const check = validateFullRewrite(input.code, code, input.language);
+    if (!check.ok) {
+      // Try the next provider; the route always has the builtin engine as a
+      // full-file safety net if every provider is unusable.
+      continue;
+    }
 
     return {
       code,
       engine: { name: provider.name, model: provider.model },
-      note: `${provider.name} (${provider.model}) performed a live rewrite of ${code.split("\n").length} lines.`,
+      note: `${provider.name} (${provider.model}) rewrote all ${check.candidateLines} meaningful lines; the builtin engine re-verified the result.`,
+      bugs: parsed.bugs,
     };
   }
 

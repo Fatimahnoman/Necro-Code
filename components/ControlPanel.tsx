@@ -21,7 +21,7 @@ import {
 } from "react";
 import {
   type GitHubSummonResponse,
-  parseGitHubFileUrl,
+  parseGitHubUrl,
 } from "@/lib/github";
 import {
   detectCodeLanguage,
@@ -140,7 +140,7 @@ export function ControlPanel({
   const handleGithubSummon = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (running || githubStatus.kind === "loading") return;
-    const parsed = parseGitHubFileUrl(githubUrl);
+    const parsed = parseGitHubUrl(githubUrl);
     if (!parsed.ok) {
       setGithubStatus({ kind: "error", message: parsed.message });
       return;
@@ -254,7 +254,7 @@ export function ControlPanel({
         {githubOpen && (
           <form id="github-summon" onSubmit={handleGithubSummon} className="space-y-1">
             <div className="flex gap-2">
-              <input ref={githubInputRef} type="text" inputMode="url" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="Paste public GitHub file URL..." aria-label="Public GitHub file URL" spellCheck={false} autoComplete="off" className="h-9 min-w-0 flex-1 rounded-lg border border-white/20 bg-[#14101d] px-3 font-mono text-[13px] text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-crimson/40" />
+              <input ref={githubInputRef} type="text" inputMode="url" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="Paste a public GitHub repo, folder, or file URL..." aria-label="Public GitHub repository, folder, or file URL" spellCheck={false} autoComplete="off" className="h-9 min-w-0 flex-1 rounded-lg border border-white/20 bg-[#14101d] px-3 font-mono text-[13px] text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-crimson/40" />
               <button type="submit" disabled={running || githubStatus.kind === "loading" || githubUrl.trim().length === 0} className="inline-flex h-9 items-center gap-1 rounded-lg border border-crimson/40 bg-crimson/10 px-3 font-sans text-[12px] font-semibold uppercase tracking-[0.08em] text-[#EDE6D6] disabled:opacity-50">
                 {githubStatus.kind === "loading" && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}Fetch
               </button>

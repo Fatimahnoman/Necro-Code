@@ -1,7 +1,7 @@
 /**
  * Language registry shared by the editor, the SSE exorcism route, and the
- * sandbox runner. The builtin static scanner is JS/TS-only; every language in
- * this registry can still be executed through the remote runner.
+ * sandbox runner. The builtin static scanner now covers every registered
+ * language through syntax-family rules; all of them can also be executed.
  */
 
 export type LanguageId =
@@ -44,6 +44,12 @@ export interface RunnerLanguage {
   extension: string;
   /** The language identifier accepted by the remote execution engine. */
   paiza: string;
+  /**
+   * Piston's own runtime name. It is not always the same as `paiza`
+   * (`python3` → `python`, `r` → `rscript`, `cpp` → `c++`, …), so keeping the
+   * mapping next to the registry prevents silent fallback failures.
+   */
+  piston?: string;
   /** JS/TS/TSX, Python and SQL can execute locally in the browser sandbox. */
   local: boolean;
   /** Extra context shown in the terminal before a remote run. */
@@ -236,7 +242,7 @@ export const RUNNER_LANGUAGES: RunnerLanguage[] = [
     label: "SQL",
     short: "SQL",
     extension: "sql",
-    paiza: "mysql",
+    paiza: "sql",
     local: true,
     note: "CREATE / INSERT / UPDATE / DELETE / SELECT run locally against a real in-memory table engine.",
   },
@@ -306,6 +312,47 @@ export const RUNNER_LANGUAGES: RunnerLanguage[] = [
   },
 ];
 
+/**
+ * Piston runtime ids, verified against `GET /api/v2/piston/runtimes`.
+ * Languages absent from this map have no Piston runtime and must fall through
+ * to the host toolchain or the deterministic offline evaluator.
+ */
+const PISTON_IDS: Partial<Record<LanguageId, string>> = {
+  javascript: "javascript",
+  typescript: "typescript",
+  tsx: "typescript",
+  python: "python",
+  java: "java",
+  c: "c",
+  cpp: "c++",
+  csharp: "csharp",
+  go: "go",
+  rust: "rust",
+  ruby: "ruby",
+  php: "php",
+  kotlin: "kotlin",
+  swift: "swift",
+  scala: "scala",
+  haskell: "haskell",
+  elixir: "elixir",
+  fsharp: "fsi",
+  d: "d",
+  perl: "perl",
+  r: "rscript",
+  bash: "bash",
+  sql: "sqlite3",
+  commonlisp: "lisp",
+  vb: "basic.net",
+  coffeescript: "coffeescript",
+  cobol: "cobol",
+  powershell: "powershell",
+  lua: "lua",
+};
+
+for (const language of RUNNER_LANGUAGES) {
+  language.piston = PISTON_IDS[language.id];
+}
+
 const BY_ID = new Map<string, RunnerLanguage>(
   RUNNER_LANGUAGES.map(
     (language): [string, RunnerLanguage] => [language.id, language],
@@ -358,7 +405,9 @@ export function languageIdFromFilename(
 }
 
 export function isAnalyzerLanguage(id: string): boolean {
-  return id === "javascript" || id === "typescript" || id === "tsx";
+  // Every registered language now has a builtin rule family. Unknown ids fall
+  // back to JS rules in the analyzer, so this is simply a registry check.
+  return isLanguageId(id);
 }
 
 export function isLocalSandboxLanguage(id: string): boolean {

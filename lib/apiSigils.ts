@@ -69,6 +69,41 @@ export function normalizeApiSigils(input: Partial<ApiSigils>): ApiSigils {
   };
 }
 
+const ENV_SIGIL_KEYS: Record<ApiSigilProvider, string[]> = {
+  gemini: ["GEMINI_API_KEY", "GOOGLE_API_KEY", "NECROCODE_GEMINI_SIGIL"],
+  groq: ["GROQ_API_KEY", "NECROCODE_GROQ_SIGIL"],
+  openrouter: ["OPENROUTER_API_KEY", "NECROCODE_OPENROUTER_SIGIL"],
+};
+
+/** Server-side `.env` sigils, used when the browser did not supply a key. */
+export function sigilsFromEnvironment(
+  env: Record<string, string | undefined> =
+    typeof process === "undefined" ? {} : process.env,
+): ApiSigils {
+  const pick = (provider: ApiSigilProvider): string => {
+    for (const key of ENV_SIGIL_KEYS[provider]) {
+      const value = env[key]?.trim();
+      if (value) return value.slice(0, 600);
+    }
+    return "";
+  };
+  return { gemini: pick("gemini"), groq: pick("groq"), openrouter: pick("openrouter") };
+}
+
+/** Client headers win; server `.env` fills any provider that is still empty. */
+export function resolveSigils(
+  client: Partial<ApiSigils>,
+  env?: Record<string, string | undefined>,
+): ApiSigils {
+  const fromClient = normalizeApiSigils(client);
+  const fromServer = sigilsFromEnvironment(env);
+  return {
+    gemini: fromClient.gemini || fromServer.gemini,
+    groq: fromClient.groq || fromServer.groq,
+    openrouter: fromClient.openrouter || fromServer.openrouter,
+  };
+}
+
 export function hasLiveSigils(sigils: Partial<ApiSigils>): boolean {
   return API_SIGIL_META.some(
     (provider) => (sigils[provider.id] ?? "").trim().length > 0,
