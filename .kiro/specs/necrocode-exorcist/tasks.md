@@ -38,8 +38,8 @@
 
 - [x] 15. Key storage and header contract. `lib/apiSigils.ts`, `lib/useApiSigils.ts` _R4.1, R4.9_
 - [x] 16. Provider calls with 8 s timeout and JSON parsing. `lib/liveEngine.ts` (`tryLiveExorcism`) _R4.2–R4.4_
-- [x] 17. Rewrite validation (placeholders, balance, length, escapes). `lib/liveEngine.ts` (`usableCode`, `validateFullRewrite`) _R4.5_
-- [x] 18. Built-in re-scan of accepted live output. `app/api/agent/stream/route.ts` _R4.6_
+- [x] 17. Rewrite validation (placeholders, balance, length, escapes, locked baseline). `lib/liveEngine.ts` (`usableCode`, `validateFullRewrite`, `missingLockedLines`) _R4.5, R4.12_
+- [x] 18. Built-in re-scan of accepted live output, with a second validation before the live engine is credited. `app/api/agent/stream/route.ts` (`liveAccepted`) _R4.6, R4.13_
 - [x] 19. API Sigils modal and engine badge. `components/ApiSigilsModal.tsx`, `app/page.tsx` _R4.8_
 
 ## Epic 5 — 3D Ritual Altar
@@ -97,7 +97,7 @@
 
 ## Epic 11 — GitHub summoning
 
-- [x] 55. URL parser for repo, tree, blob, raw and raw host forms. `lib/github.ts` _R9.1, R9.2_
+- [x] 55. URL parser for repo, tree, blob, raw and raw host forms, with `ambiguousSegments` on file refs. `lib/github.ts` _R9.1, R9.2_
 - [x] 56. Repo/folder BFS and source ranking. `app/api/github/route.ts` (`findBestFile`, `isSourceEntry`, `rankEntry`) _R9.3, R9.4_
 - [x] 57. Host-pinned capped fetch. `app/api/github/route.ts` (`fetchRaw`, `readCapped`, `summonFile`) _R9.5–R9.9_
 - [x] 58. GitHub form in the editor dock. `components/ControlPanel.tsx` _R9.10_
@@ -115,15 +115,32 @@
 - [x] 64. README and Devpost write-up corrected to match the code. `README.md`, `DEVPOST_SUBMISSION.md`, `docs/DEVPOST.md`
 - [x] 65. Archived single-file specs. `docs/spec-history/`
 
-## Epic 14 — Open work (not implemented)
+## Epic 14 — Final hardening (latest `main`)
 
-- [ ] 66. `// summon kiro` easter egg per Requirement 14 (needs product owner sign-off on the behavior). Candidate files: `app/page.tsx`, `lib/sfxMap.ts`, `app/api/agent/stream/route.ts`
-- [ ] 67. Define the missing CSS classes `.glass-strip`, `.glass-strip-crimson|violet|stone`, `.sigil-corner`, `.rune-border`, `.horror-panel`, or remove their uses. `components/SigilFrame.tsx`, `components/ApiSigilsModal.tsx`, `app/globals.css`
-- [ ] 68. Remove or use `components/NeonButton.tsx`, `components/ToggleButton.tsx`, `components/StatusPill.tsx`, `components/SigilFrame.tsx`, which no page imports today (`PHASE_META` in `StatusPill.tsx` is referenced by the sync hook)
-- [ ] 69. Show an in-UI privacy notice before the first remote run. `components/Terminal.tsx` _R12.5_
-- [ ] 70. Ship Pyodide under `public/pyodide/` or drop the local source; the first source in the load chain currently always fails. `hooks/useCodeSandbox.ts`
-- [ ] 71. Resolve GitHub branch names that contain `/` (the first segment after `tree`/`blob` is always the ref). `lib/github.ts`
-- [ ] 72. Add rate limiting or an origin check on `/api/run` and `/api/github` (none today). `app/api/run/route.ts`, `app/api/github/route.ts`
-- [ ] 73. Persist FX and audio toggles in `localStorage`. `lib/useUiSettings.ts`
-- [ ] 74. Automated tests for Properties P1–P18 in `design.md` (no test runner is installed)
-- [ ] 75. Replace the diff with true Myers O(ND), or keep LCS and fix the comment in `lib/diff.ts`
+- [x] 66. Exact GitHub file summoning for `blob/`, `raw/` and `raw.githubusercontent.com` URLs. `lib/github.ts` (`ambiguousSegments`), `app/api/github/route.ts` (`resolveExactFile`, `POST`) _R9.1, R9.11, R9.12_
+  - [x] 66.1 Try every ref/path split, shortest first, through the Contents API; skip 404s; stop at the first `file`
+  - [x] 66.2 Answer 404 "File not found…" when no split matches; propagate other errors
+  - [x] 66.3 Return the language from the file extension so the editor selects the runtime. `app/api/github/route.ts` (`summonFile`), `lib/languages.ts` (`languageIdFromFilename`) _R9.13_
+- [x] 67. Crash-proof JS/TS/TSX sandbox imports. `hooks/useCodeSandbox.ts` (`moduleStub`, `require`) _R7.2, R7.16_
+  - [x] 67.1 Recursive Proxy stub for `next/*`, `@/*` and every npm package; React family keeps its shim
+  - [x] 67.2 `then`, `__esModule`, `default`, `Symbol.iterator`, string conversion handled so awaits, ESM interop and spreads work
+- [x] 68. Clean module verification line for runs with no stdout. `hooks/useCodeSandbox.ts` (`extractExports`, final block of `onmessage`) _R7.17_
+- [x] 69. Locked-baseline live engine. `app/api/agent/stream/route.ts`, `app/api/exorcise/route.ts`, `lib/liveEngine.ts` (`buildSystemPrompt`, `buildUserPrompt`, `validateFullRewrite`) _R4.11–R4.13_
+- [x] 70. Behavior-preserving assignment-in-condition repair. `lib/exorcist.ts` (`explicitAssignmentEdits`), `lib/analyzer.ts` (`RULES`) _R2.13_
+- [x] 71. Zero-binding repair, `size_t` index, Rust `mut` only after declaration. `lib/exorcist.ts` (`zeroBindings`, `cpp-size-t-index`, `rust-immutable-mutation`) _R2.14, R2.15_
+- [x] 72. Java on Wandbox via `prog.java` shim. `lib/runner.ts` (`wandboxJavaSource`, `executeWandbox`) _R7.18_
+- [x] 73. Spec, steering and hooks re-synced with the final GitHub file runner. `.kiro/specs/necrocode-exorcist/*`, `.kiro/steering/*.md` _R13_
+
+## Epic 15 — Open work (not implemented)
+
+- [ ] 74. `// summon kiro` easter egg per Requirement 14 (needs product owner sign-off on the behavior). Candidate files: `app/page.tsx`, `lib/sfxMap.ts`, `app/api/agent/stream/route.ts`
+- [ ] 75. Define the missing CSS classes `.glass-strip`, `.glass-strip-crimson|violet|stone`, `.sigil-corner`, `.rune-border`, `.horror-panel`, or remove their uses. `components/SigilFrame.tsx`, `components/ApiSigilsModal.tsx`, `app/globals.css`
+- [ ] 76. Remove or use `components/NeonButton.tsx`, `components/ToggleButton.tsx`, `components/StatusPill.tsx`, `components/SigilFrame.tsx`, which no page imports today (`PHASE_META` in `StatusPill.tsx` is referenced by the sync hook)
+- [ ] 77. Show an in-UI privacy notice before the first remote run. `components/Terminal.tsx` _R12.5_
+- [ ] 78. Ship Pyodide under `public/pyodide/` or drop the local source; the first source in the load chain currently always fails. `hooks/useCodeSandbox.ts`
+- [ ] 79. Resolve branch names that contain `/` in `/tree/<ref>/<dir>` URLs (blob and raw URLs are done, task 66). `lib/github.ts`, `app/api/github/route.ts` _R9.14_
+- [ ] 80. Add rate limiting or an origin check on `/api/run` and `/api/github` (none today); `resolveExactFile` makes up to `n-1` Contents API calls per blob URL. `app/api/run/route.ts`, `app/api/github/route.ts`
+- [ ] 81. Persist FX and audio toggles in `localStorage`. `lib/useUiSettings.ts`
+- [ ] 82. Automated tests for Properties P1–P18 (and P2b, P2c, P11b, P12b) in `design.md` (no test runner is installed)
+- [ ] 83. Replace the diff with true Myers O(ND), or keep LCS and fix the comment in `lib/diff.ts`
+- [ ] 84. Update `README.md` and `DEVPOST_SUBMISSION.md` for the latest engine behavior (parenthesised assignment fix, locked baseline, blob URL resolution, Proxy stubs). They still describe the earlier `=` → `==` / `===` repair.

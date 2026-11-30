@@ -18,8 +18,8 @@ Four stages, in order: **Corrupted Code** (`input_code`), **Spectral Scanner** (
 - **Hybrid engine.** The built-in deterministic engine always runs, for all 31 languages, with no key and no network. An optional BYOK model (Gemini, Groq, OpenRouter, in that order) may rewrite the file. The built-in engine re-scans any model output.
 - **Spectral Diff** shows original vs purified line by line (`lib/diff.ts`, prefix/suffix trim plus LCS).
 - **Exports:** `necrocode-exorcism-report.md`, `necrocode-fix.patch` (`git apply` compatible), `purified-artifact.ts`, and Copy.
-- **Sandbox:** JS/TS/TSX in a Web Worker, Python in Pyodide with a remote fallback, SQL in the browser, every other language through Wandbox, Paiza.IO, Piston, then the host toolchain.
-- **Summoning:** any public GitHub repo, folder, blob, raw URL, or `raw.githubusercontent.com` file.
+- **Sandbox:** JS/TS/TSX in a Web Worker (framework and UI imports resolve to inert stubs, so they never crash the run), Python in Pyodide with a remote fallback, SQL in the browser, every other language through Wandbox, Paiza.IO, Piston, then the host toolchain.
+- **Summoning:** any public GitHub repo, folder, blob, raw URL, or `raw.githubusercontent.com` file. Blob and raw URLs resolve to the exact file (branch names with `/` included) and the language is detected from the extension.
 - **History:** last 10 runs in `localStorage`, one click restores.
 - **Not implemented:** the `// summon kiro` easter egg (Requirement 14). Do not describe it as shipped in any doc, UI copy, or commit message.
 

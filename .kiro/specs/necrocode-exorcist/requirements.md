@@ -76,6 +76,9 @@ No progress, finding, fix, or program output is ever invented.
 10. THE SYSTEM SHALL compute a Code Health and Security Score as `clamp(100 - 15*critical - 6*warning - 2*info, 0, 100)` and SHALL classify it as `pure` (80 or more), `haunted` (50 or more) or `cursed`. (`lib/report.ts`)
 11. WHEN the language id is unknown, THE SYSTEM SHALL fall back to `javascript`. (`isLanguageId` in the stream route)
 12. WHEN the request omits code or sends only whitespace, THE SYSTEM SHALL substitute `DEFAULT_CURSED_CODE`. WHEN code exceeds 400000 characters, THE SYSTEM SHALL truncate it and emit a warning log.
+13. WHEN the engine repairs an assignment inside an `if` or `while` condition, THE SYSTEM SHALL wrap the assignment in explicit parentheses (`if ((x = y))`) and SHALL NOT rewrite it as an equality test, so that the runtime truthiness is unchanged. (`explicitAssignmentEdits` in `lib/exorcist.ts`, `assignment-in-condition` in `lib/analyzer.ts`)
+14. WHEN the engine repairs a division by a variable named like a zero divisor, THE SYSTEM SHALL change the zero binding itself (`zero = 0` becomes `zero = 1`) and SHALL NOT replace the use site, so that the binding is never left unused. (`zeroBindings` in `lib/exorcist.ts`)
+15. WHEN a C or C++ loop compares an `int` index declared on the same line with `<= x.size()`, THE SYSTEM SHALL report `cpp-size-t-index` and change the declaration to `size_t`. WHEN a Rust `let` binding is mutated, THE SYSTEM SHALL add `mut` only if the mutation appears after the declaration. (`lib/exorcist.ts`)
 
 ---
 
@@ -108,12 +111,15 @@ No progress, finding, fix, or program output is ever invented.
 2. WHERE at least one sigil is present, THE SYSTEM SHALL try providers in the order Gemini (`gemini-2.5-flash`), Groq (`llama-3.3-70b-versatile`), OpenRouter (`openrouter/auto`) and skip providers with an empty key.
 3. THE SYSTEM SHALL abort each provider request after 8000 ms (`PROVIDER_TIMEOUT_MS`).
 4. IF a provider returns non-OK, throws, times out, or fails validation, THEN THE SYSTEM SHALL continue to the next provider, and IF all fail, THEN THE SYSTEM SHALL keep the built-in result and the `Heuristic` engine label.
-5. THE SYSTEM SHALL reject a live rewrite that is empty, longer than 160000 characters, contains a NUL byte or a stray keyword escape, contains a placeholder phrase (for example "rest of code", "omitted for brevity", `// ...`), has fewer non-blank lines than the original, or has unbalanced `{}` or `()` in the brace-family languages. (`usableCode`, `validateFullRewrite`)
+5. THE SYSTEM SHALL reject a live rewrite that is empty, longer than 160000 characters, contains a NUL byte or a stray keyword escape, contains a placeholder phrase (for example "rest of code", "omitted for brevity", `// ...`), has fewer non-blank lines than the original, reverts a locked repair (criterion 11), or has unbalanced `{}` or `()` in the brace-family languages. (`usableCode`, `validateFullRewrite`)
 6. WHEN a live rewrite is accepted, THE SYSTEM SHALL run `exorciseArtifact` on it again and SHALL derive `fixed`, `remaining`, `healthAfter` and `unresolved` from that re-scan, not from the model's claims.
 7. WHILE no sigil is present and the user supplied a directive, THE SYSTEM SHALL warn that a directive needs a live API sigil and SHALL NOT pretend to follow it.
 8. THE SYSTEM SHALL show `LIVE AI ENGINE` or `BUILTIN SAFETY NET` in the header according to the key state and last-run engine.
 9. THE SYSTEM SHALL trim each key and cap it at 600 characters. WHERE the server environment provides keys, THE SYSTEM SHALL use client keys first and environment keys to fill gaps. (`resolveSigils`)
 10. WHEN `POST /api/exorcise` accepts a live rewrite, THE SYSTEM SHALL return `liveUsed: true`; otherwise it SHALL return `liveUsed: false` with a `fallbackReason` and HTTP 200.
+11. WHEN a live provider is called, THE SYSTEM SHALL send it the mechanically repaired baseline (`baseReport.fixed`) as a locked artifact, SHALL instruct it never to revert or reword those repairs, never to turn an assignment-in-condition into an equality test, and to preserve print statements and inline exorcism comments. (`buildSystemPrompt`, `buildUserPrompt`, `app/api/agent/stream/route.ts`, `app/api/exorcise/route.ts`)
+12. WHEN `validateFullRewrite(original, candidate, language, baseline)` receives a baseline, THE SYSTEM SHALL reject any candidate that lacks a (whitespace-normalised) line that the deterministic engine changed. (`missingLockedLines`)
+13. WHEN `/api/agent/stream` receives a live result, THE SYSTEM SHALL validate it again with `validateFullRewrite(code, live.code, language, baseReport.fixed)` and SHALL report the live engine name only if that check passes; otherwise it SHALL keep the `Heuristic` label and the deterministic result.
 
 ---
 
@@ -163,7 +169,7 @@ No progress, finding, fix, or program output is ever invented.
 #### Acceptance criteria (Implemented)
 
 1. WHEN the selected language is `javascript`, `typescript` or `tsx`, THE SYSTEM SHALL run the code in a Blob-URL Web Worker. For TypeScript and TSX it SHALL first transpile with sucrase. (`runJs` in `hooks/useCodeSandbox.ts`)
-2. WHILE code runs in the JS worker, THE SYSTEM SHALL seal `fetch`, `XMLHttpRequest`, `WebSocket` and `EventSource` as non-writable, non-configurable stubs that throw, and SHALL reject `require` of any module except the React shim modules.
+2. WHILE code runs in the JS worker, THE SYSTEM SHALL seal `fetch`, `XMLHttpRequest`, `WebSocket` and `EventSource` as non-writable, non-configurable stubs that throw. THE SYSTEM SHALL resolve `react`, `react-dom`, `react/jsx-runtime`, `react/jsx-dev-runtime` and `react-dom/client` to a small React shim, and SHALL resolve every other module (including `next/*`, `@/*` and npm packages) to a recursive Proxy stub (criterion 16).
 3. IF the worker does not finish within 5000 ms (`LOCAL_TIMEOUT_MS`), THEN THE SYSTEM SHALL terminate it and set the status to `timeout`.
 4. WHEN the selected language is `python`, THE SYSTEM SHALL load Pyodide in a worker from `/pyodide/pyodide.js`, then jsDelivr v0.27.7, then jsDelivr v0.26.4.
 5. IF all Pyodide sources fail, OR Pyodide does not finish within 5000 ms (`PYODIDE_TIMEOUT_MS`), THEN THE SYSTEM SHALL terminate the worker and run the code through the remote runner.
@@ -177,6 +183,9 @@ No progress, finding, fix, or program output is ever invented.
 13. WHEN a TypeScript or TSX request reaches the cloud, THE SYSTEM SHALL transpile it to JavaScript first and, IF transpilation throws, SHALL send the original source.
 14. THE SYSTEM SHALL label every run with a `local` or `remote` mode badge in the Sandbox tab. (A textual privacy warning is not in the UI today; it is documented in `README.md` and tracked as an open task.)
 15. WHEN a JS worker run printed nothing, THE SYSTEM SHALL auto-call up to 40 top-level functions that are not on the unsafe list and print `→ name(args) => value`.
+16. THE SYSTEM SHALL build each external-module stub (`moduleStub` in `JS_WORKER_SOURCE`) as a callable, constructible, indexable Proxy whose property reads, calls and `new` return further stubs. It SHALL return `undefined` for `then` (so it is never awaited as a thenable), `true` for `__esModule`, itself for `default`, an empty iterator for `Symbol.iterator`, and its module name for string conversion. THE SYSTEM SHALL NOT execute the external package. Importing a framework or UI module SHALL NOT crash the run.
+17. WHEN a JS, TS or TSX run finishes successfully and has written no stdout line, THE SYSTEM SHALL print one status line `✓ Module executed cleanly (exit code 0) — verified exports: <names>`, where the names are the keys of the returned API object, `export` declarations found in the source, auto-callable function names, and the keys of `module.exports` (at most 40), or `none`. THE SYSTEM SHALL NOT print this line when the program printed output or threw.
+18. WHEN Wandbox compiles Java, THE SYSTEM SHALL strip the `package` line, drop `public` from the user's class, save the file as `prog.java`, and append a `public class prog` whose `main` calls the user's `main`. (`wandboxJavaSource` in `lib/runner.ts`)
 
 ---
 
@@ -202,7 +211,7 @@ No progress, finding, fix, or program output is ever invented.
 
 #### Acceptance criteria (Implemented)
 
-1. WHEN the user enters a URL, THE SYSTEM SHALL accept `github.com/<owner>/<repo>`, `/tree/<ref>/<dir>`, `/blob/<ref>/<file>`, `/raw/<ref>/<file>` and `raw.githubusercontent.com/<owner>/<repo>/<ref>/<file>`, with or without a scheme.
+1. WHEN the user enters a URL, THE SYSTEM SHALL accept `github.com/<owner>/<repo>`, `/tree/<ref>/<dir>`, `/blob/<ref>/<file>`, `/raw/<ref>/<file>` and `raw.githubusercontent.com/<owner>/<repo>/<ref>/<file>`, with or without a scheme. For `/blob/`, `/raw/` and the raw host, `parseGitHubUrl` SHALL record the segments after the kind as `ambiguousSegments` on the `GitHubFileRef`.
 2. IF the URL is over 2048 characters, uses a scheme other than http/https, has credentials or a port, has a host other than `github.com`, `www.github.com` or `raw.githubusercontent.com`, has an invalid owner or repo name, or has a `.`, `..`, backslash or control character in a path segment, THEN THE SYSTEM SHALL reject it with HTTP 400 and a message.
 3. WHEN the URL names a repository or folder, THE SYSTEM SHALL resolve the default branch if no ref is given, walk folders breadth-first (at most 40 folders, 300 entries per folder), and pick the best source file by name priority and extension order. A folder containing a source file SHALL win over its sub-folders.
 4. THE SYSTEM SHALL exclude README, LICENSE, CHANGELOG and similar documents, lock files, `*.sum`, tool config files and `tsconfig*.json` from candidate selection.
@@ -212,6 +221,10 @@ No progress, finding, fix, or program output is ever invented.
 8. IF GitHub returns 403, THEN THE SYSTEM SHALL answer HTTP 429. IF GitHub returns 401, THEN HTTP 401 with "Check GITHUB_TOKEN". IF GitHub returns 404 (including private repositories), THEN HTTP 404.
 9. WHERE `GITHUB_TOKEN` or `GH_TOKEN` is set on the server, THE SYSTEM SHALL send it as a bearer token to `api.github.com`.
 10. WHEN a summon succeeds, THE SYSTEM SHALL load the code, the repo path as the filename and the inferred language into the editor, and show `owner/repo@ref · N lines · Label`.
+11. WHEN a file URL carries `ambiguousSegments`, THE SYSTEM SHALL resolve the exact file with `resolveExactFile`: for each split from the shortest ref to the longest, it SHALL call the GitHub Contents API for `ref = segments[0..split)` and `path = segments[split..]`, SHALL skip a split that answers 404, SHALL stop at the first split whose payload is a single `file`, and SHALL fetch that file's `download_url` through the host-pinned fetch (criterion 5). This makes branch names that contain `/` work for blob and raw URLs.
+12. IF no split identifies a file, THEN THE SYSTEM SHALL answer HTTP 404 with "File not found. Check the branch/path; private repositories need GITHUB_TOKEN." IF a split fails with any status other than 404, THEN THE SYSTEM SHALL return that error.
+13. WHEN a file is summoned, THE SYSTEM SHALL return `language` from `languageIdFromFilename(file.filename)` (`null` when the extension is unknown), so the editor selects the runtime automatically.
+14. THE SYSTEM SHALL NOT resolve branch names that contain `/` in `/tree/<ref>/<dir>` URLs; the first segment after `tree` is the ref (open task).
 
 ---
 

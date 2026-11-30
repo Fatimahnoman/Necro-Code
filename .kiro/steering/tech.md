@@ -35,11 +35,12 @@ update `.kiro/specs/necrocode-exorcist/` in the same commit. Mark a task `[x]` o
 
 ## Engine invariants
 
-- `exorciseArtifact()` runs first for every request and every language. Live output is verified, then re-scanned by it.
+- `exorciseArtifact()` runs first for every request and every language. The live model receives the repaired baseline (`baseReport.fixed`) and may not revert it (`validateFullRewrite(..., baseline)`). Live output is verified, then re-scanned by `exorciseArtifact()`.
 - Detection and repair are paired: `scanForIssues` emits `Edit {index, length, text}`. Edits that are out of range, overlap, or contain `\\[A-Za-z]` are dropped.
 - Analysis is regex plus a masking tokenizer plus bracket stacks. There is no AST. Do not claim one.
 - Loop guards use `__necroGuardN` and break after 10000 iterations. Skip loops that already contain `break`, `exit` or `return`.
-- Live rewrites are rejected for placeholders, imbalance, shrinkage, NUL, stray escapes, or over 160000 characters.
+- Live rewrites are rejected for placeholders, imbalance, shrinkage, NUL, stray escapes, reverted locked repairs, or over 160000 characters.
+- Never repair an assignment-in-condition by turning it into an equality test. Parenthesise it (`if ((x = y))`).
 
 ## Anti-hang invariants
 
@@ -65,7 +66,8 @@ A timeout is a status (`timeout`), never a printed line.
 
 ## Sandbox rules
 
-- JS worker: `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource` are sealed with non-writable, non-configurable stubs. `require` allows only the React shims.
+- JS worker: `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource` are sealed with non-writable, non-configurable stubs. `require` returns the React shim for the react family and a recursive Proxy stub (`moduleStub`) for everything else (`next/*`, `@/*`, npm). External packages are never executed.
+- The JS worker prints `✓ Module executed cleanly (exit code 0) — verified exports: …` only when the run exited 0 with no stdout. It is a labelled tool status line; do not add other synthetic output.
 - `/api/run` chain: Wandbox → Paiza → Piston → host → offline diagnostic. A result with `ran: true` is returned verbatim and ends the chain.
 - Provider URLs come from env vars only. Never forward a client-supplied URL.
 - TS and TSX are transpiled to JS before the cloud; on transpile error the original source is sent.
@@ -75,7 +77,8 @@ A timeout is a status (`timeout`), never a printed line.
 - Allowed hosts: `github.com`, `www.github.com`, `raw.githubusercontent.com`; API host `api.github.com`.
 - `redirect: "manual"`, HTTPS only, at most 2 hops, same host.
 - Never truncate a file. Reject with 413 / 415 / 422 as documented.
-- Known limit: a branch name containing `/` is not resolved.
+- Blob, raw and raw-host URLs resolve through `resolveExactFile`: every ref/path split is tried against the Contents API, shortest first, and the first confirmed `file` wins. Branch names with `/` work there.
+- Known limit: `/tree/<ref>/<dir>` URLs still take the first segment as the ref. Blob URLs cost up to `n-1` Contents API calls, so set `GITHUB_TOKEN` in production.
 
 ## Known gaps (do not paper over)
 
