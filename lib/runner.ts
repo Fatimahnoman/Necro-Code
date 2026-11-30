@@ -412,6 +412,17 @@ export async function executePiston(rawLanguage: string, rawCode: string): Promi
  * Rust, Python, Ruby, PHP, Bash and SQLite. It fills the gap when Paiza is
  * rate-limited and Piston's public endpoint is whitelist-only.
  */
+/** Wandbox compiles Java as `prog.java`; keep the user's class and add a shim. */
+function wandboxJavaSource(code: string): string {
+  const withoutPackage = code.replace(/^\s*package\s+[^;]+;\s*/m, "");
+  const declared = /\b(?:public\s+)?class\s+([A-Za-z_$][\w$]*)/.exec(withoutPackage);
+  if (!declared) return withoutPackage;
+  const className = declared[1];
+  const source = withoutPackage.replace(/\bpublic\s+(class\s+[A-Za-z_$][\w$]*)/, "$1");
+  if (className === "prog") return source;
+  return `${source.trimEnd()}\n\npublic class prog {\n    public static void main(String[] args) throws Exception {\n        ${className}.main(args);\n    }\n}\n`;
+}
+
 export async function executeWandbox(rawLanguage: string, rawCode: string): Promise<RemoteRunResult> {
   const { language, valid } = resolveLanguage(rawLanguage);
   if (!valid) return fail(language, "Unknown sandbox language: " + rawLanguage, "error", "wandbox");
@@ -420,8 +431,10 @@ export async function executeWandbox(rawLanguage: string, rawCode: string): Prom
   const compiler = WANDBOX_COMPILERS[language.id];
   if (!compiler) return fail(language, "Wandbox does not provide a " + language.label + " compiler.", "error", "wandbox");
 
-  const code = rawCode.length > MAX_CODE_CHARS ? rawCode.slice(0, MAX_CODE_CHARS) : rawCode;
-  const filename = PISTON_LANGUAGES[language.id]?.filename ?? "main.txt";
+  const source = rawCode.length > MAX_CODE_CHARS ? rawCode.slice(0, MAX_CODE_CHARS) : rawCode;
+  const code = language.id === "java" ? wandboxJavaSource(source) : source;
+  const filename =
+    language.id === "java" ? "prog.java" : (PISTON_LANGUAGES[language.id]?.filename ?? "main.txt");
   const options = WANDBOX_OPTIONS[language.id];
   const body = JSON.stringify({
     compiler,

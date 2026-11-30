@@ -396,6 +396,24 @@ export function scanForIssues(code: string, languageId: string): ScanResult {
     edits.push(...accepted);
   };
 
+  /**
+   * Assignment in a condition must keep its runtime value. Rewriting `a = b`
+   * into `a === b` silently changes behaviour when `a` started differently.
+   * Parenthesising the assignment makes the intent explicit while preserving
+   * the exact truthiness the original expression produced.
+   */
+  const explicitAssignmentEdits = (index: number): Edit[] => {
+    const openOffset = masked.slice(index).indexOf("(");
+    if (openOffset < 0) return [];
+    const open = index + openOffset;
+    const close = findCallEnd(masked, open);
+    if (close <= open + 1) return [];
+    return [
+      { index: open + 1, length: 0, text: "(" },
+      { index: close, length: 0, text: ")" },
+    ];
+  };
+
   // 1. Division by a literal zero — every language, every line.
   const zeroPattern = /(?<![\w.])(\/\/|\/|%)\s*0\b(?!\.)/g;
   for (const match of masked.matchAll(zeroPattern)) {
@@ -418,20 +436,23 @@ export function scanForIssues(code: string, languageId: string): ScanResult {
   }
 
   // 1b. Obvious zero divisors: named `zero`/`divisor`/`denom` bindings set to 0.
-  const zeroVars = new Set<string>();
+  // Change the binding itself, not the use site: replacing `/ zero` with `/ 1`
+  // would leave `zero` unused (a hard compile error in Go and Rust).
+  const zeroBindings = new Map<string, number>();
   for (const match of masked.matchAll(
     /\b(?:const|final|int|float|double|long|var|let|auto|number|val)?\s*([A-Za-z_]\w{2,})\s*=\s*0\b/g,
   )) {
     const name = match[1];
-    if (/(zero|divisor|denom|divide|ratio|scale)/i.test(name)) zeroVars.add(name);
+    if (!/(zero|divisor|denom|divide|ratio|scale)/i.test(name)) continue;
+    const zeroIndex = (match.index ?? 0) + match[0].lastIndexOf("0");
+    zeroBindings.set(name, zeroIndex);
   }
-  for (const name of zeroVars) {
+  for (const [name, zeroIndex] of zeroBindings) {
     const divisorPattern = new RegExp(`/\\s*${name}\\b`, "g");
     for (const match of masked.matchAll(divisorPattern)) {
       const index = match.index ?? 0;
-      const divisorIndex = index + match[0].lastIndexOf(name);
       const note = `${comment} exorcised ZeroDivisionError`;
-      const issueEdits: Edit[] = [{ index: divisorIndex, length: name.length, text: "1" }];
+      const issueEdits: Edit[] = [{ index: zeroIndex, length: 1, text: "1" }];
       const noteEditForLine = noteOnce(index, note);
       if (noteEditForLine) issueEdits.push(noteEditForLine);
       add(
@@ -441,7 +462,7 @@ export function scanForIssues(code: string, languageId: string): ScanResult {
         index,
         `\`${name}\` is bound to 0 here, so the division crashes.`,
         "Guard the divisor or use a non-zero literal.",
-        `Replaced the zero divisor \`${name}\` with 1 and appended "${note}".`,
+        `Changed the zero binding \`${name} = 0\` to 1 and appended "${note}".`,
         issueEdits,
       );
     }
@@ -465,6 +486,33 @@ export function scanForIssues(code: string, languageId: string): ScanResult {
     );
   }
 
+  // `.size()` is unsigned; an `int` index triggers -Wsign-compare on g++.
+  if (family === "cpp") {
+    for (const match of masked.matchAll(
+      /<=\s*[A-Za-z_$][\w$.]*\s*\.\s*size\s*\(\s*\)/g,
+    )) {
+      const index = match.index ?? 0;
+      const start = lineStartAt(code, index);
+      const lineEnd = code.indexOf("\n", index);
+      const end = lineEnd === -1 ? code.length : lineEnd;
+      const declaration = /\bint\s+([A-Za-z_]\w*)\s*=\s*0\b/.exec(
+        masked.slice(start, end),
+      );
+      if (!declaration) continue;
+      const declIndex = start + (declaration.index ?? 0);
+      add(
+        "cpp-size-t-index",
+        "Signed/unsigned loop index",
+        "warning",
+        declIndex,
+        "Comparing an int index with vector::size() emits -Wsign-compare.",
+        "Declare the index as size_t.",
+        "Replaced `int` with `size_t` for the container index.",
+        [{ index: declIndex, length: 3, text: "size_t" }],
+      );
+    }
+  }
+
   if (family === "py") {
     for (const match of masked.matchAll(
       /range\s*\(\s*len\s*\(\s*([A-Za-z_]\w*)\s*\)\s*\+\s*1\s*\)/g,
@@ -485,21 +533,23 @@ export function scanForIssues(code: string, languageId: string): ScanResult {
 
   // 3. Assignment inside an if() condition.
   if (["js", "cpp", "java", "go", "rust", "brace", "php"].includes(family)) {
-    const equality = family === "js" ? "===" : "==";
     for (const match of masked.matchAll(
       /\bif\s*\(\s*[A-Za-z_$][\w$.]*\s*=\s*(?![=>])/g,
     )) {
       const index = match.index ?? 0;
-      const opIndex = index + match[0].lastIndexOf("=");
+      const issueEdits = explicitAssignmentEdits(index);
+      if (issueEdits.length === 0) continue;
+      const note = noteOnce(index, `${comment} exorcised implicit assignment`);
+      if (note) issueEdits.push(note);
       add(
         "assignment-in-condition",
         "Assignment in condition",
         "critical",
         index,
         "A single = assigns instead of comparing inside if().",
-        `Use ${equality}.`,
-        `Replaced the assignment with ${equality}.`,
-        [{ index: opIndex, length: 1, text: equality }],
+        "Wrap the assignment in explicit parentheses so the intended truthy guard survives.",
+        "Made the implicit assignment explicit without changing its runtime value.",
+        issueEdits,
       );
     }
   }
@@ -522,21 +572,23 @@ export function scanForIssues(code: string, languageId: string): ScanResult {
 
   // 3b. Assignment inside a while condition — same mistake, other keyword.
   if (["js", "cpp", "java", "go", "rust", "brace", "php"].includes(family)) {
-    const equality = family === "js" || family === "php" ? "===" : "==";
     for (const match of masked.matchAll(
       /\bwhile\s*\(\s*[A-Za-z_$][\w$.]*\s*=\s*(?![=>])/g,
     )) {
       const index = match.index ?? 0;
-      const opIndex = index + match[0].lastIndexOf("=");
+      const issueEdits = explicitAssignmentEdits(index);
+      if (issueEdits.length === 0) continue;
+      const note = noteOnce(index, `${comment} exorcised implicit assignment`);
+      if (note) issueEdits.push(note);
       add(
         "assignment-in-condition",
         "Assignment in while condition",
         "critical",
         index,
         "A single = assigns instead of comparing inside while().",
-        `Use ${equality}.`,
-        `Replaced the assignment with ${equality}.`,
-        [{ index: opIndex, length: 1, text: equality }],
+        "Wrap the assignment in explicit parentheses so the intended truthy guard survives.",
+        "Made the implicit assignment explicit without changing its runtime value.",
+        issueEdits,
       );
     }
   }
@@ -1004,13 +1056,20 @@ export function scanForIssues(code: string, languageId: string): ScanResult {
     const handled = new Set(pushTargets);
     for (const match of masked.matchAll(/\blet\s+(?!mut\s)([A-Za-z_]\w*)\s*=\s*([^;\n]+)/g)) {
       const name = match[1];
+      const index = match.index ?? 0;
       if (handled.has(name)) continue;
       const mutation = new RegExp(
         `\\b${name}\\s*(?:\\.\\s*(?:push|insert|remove|clear|pop|sort|reverse)\\s*\\(|(?:\\+|-|\\*|/)?=\\s*(?!=))`,
       );
-      if (!mutation.test(masked)) continue;
+      // Search only AFTER the declaration: `let x = 1` otherwise matches its
+      // own initializer and adds a needless `mut` (unused_mut warnings).
+      const declarationEnd = masked.indexOf(";", index);
+      const searchArea =
+        declarationEnd === -1
+          ? masked.slice(index + match[0].length)
+          : masked.slice(declarationEnd + 1);
+      if (!mutation.test(searchArea)) continue;
       handled.add(name);
-      const index = match.index ?? 0;
       add(
         "rust-immutable-mutation",
         "Immutable binding mutated",

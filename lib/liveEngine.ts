@@ -89,6 +89,10 @@ function buildSystemPrompt(): string {
     "You are NecroCode, an expert code exorcist and senior software engineer.",
     "Perform a thorough static AND semantic audit of the ENTIRE supplied file, regardless of its length or language.",
     "Fix ALL syntax, runtime, security, memory, type and logic bugs. Preserve intended behaviour.",
+    "You are given a mechanically repaired baseline. Its existing repairs are LOCKED: never revert or reword them.",
+    "CRITICAL: never turn an assignment-in-condition into an equality check. `if (x = y)` must become `if ((x = y))` — wrapping preserves runtime truthiness; `if (x === y)` changes behaviour.",
+    "Preserve every print/output statement and its literal text unless the directive explicitly asks to change it.",
+    "Preserve inline exorcism comments already present in the baseline.",
     "Preserve the declared ARTIFACT LANGUAGE and file type unless the ritual directive explicitly asks for a conversion.",
     "Honor the ritual directive in addition to bug fixing.",
     "Return the COMPLETE untruncated purified file: first line through last line, every line present.",
@@ -126,7 +130,7 @@ function buildUserPrompt(input: LiveExorcismInput): string {
     "STATIC FINDINGS FROM THE BUILTIN SCANNER:",
     findings,
     "",
-    "CURSED ARTIFACT:",
+    "MECHANICALLY REPAIRED BASELINE (LOCKED — do not revert its fixes):",
     input.code,
   ].join("\n");
 }
@@ -203,15 +207,32 @@ function meaningfulLines(code: string): number {
   return code.split("\n").filter((line) => line.trim().length > 0).length;
 }
 
+/** Lines already repaired by the deterministic engine are locked. */
+function missingLockedLines(original: string, baseline: string, candidate: string): string[] {
+  const before = original.replace(/\r\n?/g, "\n").split("\n");
+  const locked = baseline.replace(/\r\n?/g, "\n").split("\n");
+  const normalize = (line: string) => line.trim().replace(/\s+/g, " ");
+  const present = new Set(candidate.replace(/\r\n?/g, "\n").split("\n").map(normalize));
+  const missing: string[] = [];
+  for (let index = 0; index < locked.length; index += 1) {
+    if (before[index] === locked[index]) continue;
+    const line = normalize(locked[index]);
+    if (line.length > 0 && !present.has(line)) missing.push(line);
+  }
+  return missing;
+}
+
 /**
  * Large artifacts are where live providers most often truncate. Reject any
- * rewrite that drops lines, carries a placeholder, or has unbalanced braces;
- * the caller then falls back to the deterministic full-file engine.
+ * rewrite that drops lines, carries a placeholder, reverts a locked repair,
+ * or has unbalanced braces; the caller then falls back to the deterministic
+ * full-file engine.
  */
 export function validateFullRewrite(
   original: string,
   candidate: string,
   language: string,
+  baseline?: string,
 ): LiveRewriteCheck {
   const source = original.replace(/\r\n?/g, "\n");
   const rewritten = candidate.replace(/\r\n?/g, "\n");
@@ -231,6 +252,18 @@ export function validateFullRewrite(
       originalLines,
       candidateLines,
     };
+  }
+
+  if (baseline) {
+    const missing = missingLockedLines(source, baseline, rewritten);
+    if (missing.length > 0) {
+      return {
+        ok: false,
+        reason: `the live rewrite reverted a locked repair: ${missing[0].slice(0, 120)}`,
+        originalLines,
+        candidateLines,
+      };
+    }
   }
 
   if (

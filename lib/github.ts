@@ -22,6 +22,11 @@ export interface GitHubFileRef {
   filename: string;
   /** The only URL the server is allowed to fetch. */
   rawUrl: string;
+  /**
+   * Set when the branch/path split is ambiguous (branch names may contain
+   * `/`). The server resolves the exact file through the Contents API.
+   */
+  ambiguousSegments?: string[];
 }
 
 /** A repository root or folder; the server selects the best source file. */
@@ -169,6 +174,7 @@ export function parseGitHubUrl(input: string): GitHubParseResult {
           path: pathParts.join("/"),
           filename: pathParts[pathParts.length - 1],
           rawUrl: `https://raw.githubusercontent.com/${owner}/${repo}/${encodedPath(rest)}`,
+          ambiguousSegments: rest,
         },
       },
     };
@@ -211,6 +217,7 @@ export function parseGitHubUrl(input: string): GitHubParseResult {
           path: pathParts.join("/"),
           filename: pathParts[pathParts.length - 1],
           rawUrl: `https://raw.githubusercontent.com/${owner}/${repo}/${encodedPath([ref, ...pathParts])}`,
+          ambiguousSegments: tail,
         },
       },
     };

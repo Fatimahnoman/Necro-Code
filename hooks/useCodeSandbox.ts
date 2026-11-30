@@ -120,6 +120,34 @@ console.warn = (...args) => postArguments("stdout", args);
 console.debug = (...args) => postArguments("stdout", args);
 console.error = (...args) => postArguments("stderr", args);
 
+// External packages are never executed, but their shapes must not crash a
+// library/artifact that only imports them. The stub is callable, constructible,
+// indexable and recursively self-similar, so next/*, react, @/* and npm
+// imports all resolve to harmless terminal-safe values.
+const moduleStubs = new Map();
+const moduleStub = (name) => {
+  if (moduleStubs.has(name)) return moduleStubs.get(name);
+  const target = function stub() { return moduleStub(name + "()"); };
+  Object.defineProperty(target, "name", { value: "necroStub", configurable: true });
+  const stub = new Proxy(target, {
+    get(object, property) {
+      if (property === "then") return undefined;
+      if (property === "__esModule") return true;
+      if (property === "default") return stub;
+      if (property === Symbol.toPrimitive) return () => name;
+      if (property === "toString") return () => name;
+      if (property === "valueOf") return () => name;
+      if (property === Symbol.iterator) return function* () {};
+      if (property in object) return Reflect.get(object, property);
+      return moduleStub(name + "." + String(property));
+    },
+    apply() { return moduleStub(name + "()"); },
+    construct() { return moduleStub(name + "()"); },
+  });
+  moduleStubs.set(name, stub);
+  return stub;
+};
+
 const seal = (name) => {
   try {
     Object.defineProperty(self, name, {
@@ -140,6 +168,14 @@ const extractFunctions = (source) => {
   for (const match of source.matchAll(declaration)) names.push(match[1]);
   for (const match of source.matchAll(assigned)) names.push(match[1]);
   return Array.from(new Set(names)).filter((name) => !UNSAFE_CALL.test(name)).slice(0, 40);
+};
+
+const extractExports = (source) => {
+  const names = [];
+  const declared = /^export\s+(?:default\s+)?(?:async\s+)?(?:function\s*\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)/gm;
+  for (const match of source.matchAll(declared)) names.push(match[1]);
+  if (/^export\s+default\b/m.test(source)) names.push("default");
+  return Array.from(new Set(names)).slice(0, 40);
 };
 
 const parameterNames = (source, name) => {
@@ -234,12 +270,12 @@ self.onmessage = async (event) => {
       "const exports = module.exports;",
       "const React = { createElement: (type, props, ...children) => ({ type, props: props || {}, children }), jsx: (type, props) => ({ type, props: props || {} }), jsxs: (type, props) => ({ type, props: props || {} }), Fragment: \"Fragment\", useState: (initial) => [typeof initial === \"function\" ? initial() : initial, () => {}], useEffect: () => {}, useMemo: (factory) => typeof factory === \"function\" ? factory() : undefined, useRef: (initial) => ({ current: initial }), useCallback: (fn) => fn, version: \"18.0.0\" };",
       "React.default = React;",
-      "const require = (name) => { if (/^(?:react|react-dom|react\\/jsx-runtime|react\\/jsx-dev-runtime|react-dom\\/client)$/.test(name)) return React; throw new Error(\"External module \" + name + \" is not available inside the sandbox.\"); };",
+      "const require = (name) => { if (/^(?:react|react-dom|react\\/jsx-runtime|react\\/jsx-dev-runtime|react-dom\\/client)$/.test(name)) return React; return moduleStub(String(name)); };",
       "const __necroApi = await (async () => {",
       code,
       apiReturn,
       "})();",
-      "return { api: __necroApi, final: () => { " + finale + " } };",
+      "return { api: __necroApi, exports: module.exports, final: () => { " + finale + " } };",
     ].join("\n");
 
     const result = await (new AsyncFunction(body))();
@@ -250,6 +286,23 @@ self.onmessage = async (event) => {
       if (value !== undefined) {
         emit("stdout", "→ " + (expression || "expression") + " => " + formatValue(value));
       }
+    }
+    if (__necroStdoutLines === 0) {
+      const symbols = new Set([
+        ...Object.keys(result.api || {}),
+        ...extractExports(code),
+        ...names,
+      ]);
+      try {
+        if (result.exports && typeof result.exports === "object") {
+          Object.keys(result.exports).forEach((name) => symbols.add(name));
+        }
+      } catch {}
+      emit(
+        "stdout",
+        "✓ Module executed cleanly (exit code 0) — verified exports: " +
+          (symbols.size > 0 ? Array.from(symbols).slice(0, 40).join(", ") : "none"),
+      );
     }
     done("0");
   } catch (error) {

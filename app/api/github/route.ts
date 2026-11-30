@@ -292,6 +292,43 @@ async function findBestFile(
   );
 }
 
+/**
+ * GitHub blob URLs cannot tell where a branch name ends and the path begins
+ * (branches may contain `/`). Try every split from shortest to longest and let
+ * the Contents API identify the one that really points at a file.
+ */
+async function resolveExactFile(
+  owner: string,
+  repo: string,
+  segments: string[],
+  signal: AbortSignal,
+): Promise<GitHubFileRef> {
+  for (let split = 1; split < segments.length; split += 1) {
+    const ref = segments.slice(0, split).join("/");
+    const path = segments.slice(split).join("/");
+    if (!path) continue;
+    let payload: GitHubEntry | GitHubEntry[];
+    try {
+      payload = await fetchApiJson<GitHubEntry | GitHubEntry[]>(
+        await contentsUrl(owner, repo, ref, path),
+        signal,
+        "not found",
+      );
+    } catch (cause) {
+      if (cause instanceof RouteError && cause.status === 404) continue;
+      throw cause;
+    }
+    if (!Array.isArray(payload) && payload.type === "file") {
+      const file = toFileRef(owner, repo, ref, payload, path.split("/").slice(0, -1).join("/"));
+      if (file) return file;
+    }
+  }
+  throw new RouteError(
+    "File not found. Check the branch/path; private repositories need GITHUB_TOKEN.",
+    404,
+  );
+}
+
 async function summonFile(
   file: GitHubFileRef,
   signal: AbortSignal,
@@ -364,7 +401,14 @@ export async function POST(req: NextRequest): Promise<Response> {
   try {
     const file =
       parsed.location.kind === "file"
-        ? parsed.location.file
+        ? parsed.location.file.ambiguousSegments
+          ? await resolveExactFile(
+              parsed.location.file.owner,
+              parsed.location.file.repo,
+              parsed.location.file.ambiguousSegments,
+              controller.signal,
+            )
+          : parsed.location.file
         : await findBestFile(parsed.location.directory, controller.signal);
     return Response.json(await summonFile(file, controller.signal), {
       headers: { "Cache-Control": "no-store" },

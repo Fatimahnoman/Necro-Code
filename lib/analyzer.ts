@@ -347,12 +347,12 @@ const RULES: RegexRule[] = [
     severity: "critical",
     pattern: /if\s*\(\s*[A-Za-z_$][\w$.]*\s*=\s*[^=][^)]*\)/g,
     message: "A single = inside if() assigns instead of compares.",
-    hint: "Use an equality comparison (or move the assignment out).",
+    hint: "Parenthesise the assignment so the truthy guard is explicit.",
     fixable: true,
     source: "code",
     flavors: ["js", "brace"],
-    transform: (snippet, _match, flavor) =>
-      snippet.replace(/\s*=\s*/, flavor === "brace" ? " == " : " === "),
+    transform: (snippet) =>
+      snippet.replace(/(\(\s*[A-Za-z_$][\w$.]*\s*)=\s*([^)]*)\)/, "($1= $2))"),
   },
   {
     id: "empty-if-body",

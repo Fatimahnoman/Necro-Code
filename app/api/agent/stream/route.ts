@@ -12,7 +12,7 @@ import {
   isAnalyzerLanguage,
   isLanguageId,
 } from "@/lib/languages";
-import { tryLiveExorcism } from "@/lib/liveEngine";
+import { tryLiveExorcism, validateFullRewrite } from "@/lib/liveEngine";
 import { healthScore } from "@/lib/report";
 import {
   type AgentEvent,
@@ -419,7 +419,8 @@ async function handle(
   const liveAttempted = hasLiveSigils(sigils);
   const live = liveAttempted
     ? await tryLiveExorcism({
-        code,
+        // Deterministic repairs are locked; the model audits that baseline.
+        code: baseReport.fixed,
         directive,
         findings: baseReport.findings,
         sigils,
@@ -427,8 +428,11 @@ async function handle(
       })
     : null;
 
-  const engine = live?.engine ?? DEFAULT_ENGINE;
-  const cleaned = live?.code ? exorciseArtifact(live.code, language) : baseReport;
+  const liveAccepted = live?.code
+    ? validateFullRewrite(code, live.code, language, baseReport.fixed).ok
+    : false;
+  const engine = liveAccepted ? live!.engine : DEFAULT_ENGINE;
+  const cleaned = liveAccepted ? exorciseArtifact(live!.code, language) : baseReport;
   const fixed = cleaned.fixed;
   const remaining = cleaned.remaining;
 

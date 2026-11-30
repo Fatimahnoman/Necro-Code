@@ -149,7 +149,9 @@ async function perform(
   if (hasLiveSigils(sigils)) {
     try {
       const live = await tryLiveExorcism({
-        code,
+        // The deterministic engine owns mechanical repairs. The model only
+        // audits the already-repaired baseline, so it cannot undo safe fixes.
+        code: base.fixed,
         directive: payload.directive,
         findings: base.findings,
         sigils,
@@ -159,7 +161,7 @@ async function perform(
       if (live) {
         // A live response is only accepted when it kept the whole file.
         // Malformed JSON, empty output or truncation falls back silently.
-        const check = validateFullRewrite(code, live.code, language);
+        const check = validateFullRewrite(code, live.code, language, base.fixed);
         if (check.ok) {
           engine = live.engine;
           report = applyLiveDiagnostics(
