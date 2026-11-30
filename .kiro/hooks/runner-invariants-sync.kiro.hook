@@ -5,7 +5,7 @@
   "version": "1",
   "when": {
     "type": "fileEdited",
-    "patterns": ["hooks/useCodeSandbox.ts", "lib/runner.ts", "lib/hostRunner.ts", "lib/languages.ts", "app/api/run/route.ts", "app/api/github/route.ts", "lib/liveEngine.ts"]
+    "patterns": ["hooks/useCodeSandbox.ts", "lib/runner.ts", "lib/hostRunner.ts", "lib/languages.ts", "app/api/run/route.ts", "app/api/github/route.ts", "lib/liveEngine.ts", "lib/github.ts"]
   },
   "then": {
     "type": "askAgent",

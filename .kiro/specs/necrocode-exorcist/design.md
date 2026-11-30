@@ -57,8 +57,12 @@ baseReport = exorciseArtifact(code, language)          ← always runs (lib/exor
 hasLiveSigils? ──no──▶ cleaned = baseReport, engine = DEFAULT_ENGINE ("Heuristic")
   │yes
   ▼
-tryLiveExorcism (Gemini → Groq → OpenRouter, 8 s each)  ← usableCode + validateFullRewrite
+tryLiveExorcism({code: baseReport.fixed, ...})          ← model audits the LOCKED baseline
+  (Gemini → Groq → OpenRouter, 8 s each; usableCode + validateFullRewrite(baseline, candidate))
   │ null ───────────────────────────────────────────────▶ cleaned = baseReport
+  ▼
+liveAccepted = validateFullRewrite(code, live.code, language, baseReport.fixed).ok
+  │ false ──────────────────────────────────────────────▶ cleaned = baseReport, engine = "Heuristic"
   ▼
 cleaned = exorciseArtifact(live.code, language)        ← built-in engine re-verifies the model
   ▼
@@ -77,11 +81,24 @@ Terminal "Test Sandbox" / "Gen Test"
   → run(code, language, purpose)         stop() any previous run first
 ```
 
+Sandbox JS/TS/TSX detail (`JS_WORKER_SOURCE`):
+
+```
+sucrase(typescript|jsx, imports) → AsyncFunction body
+  require(name): react family → React shim ; anything else → moduleStub(name)   (recursive Proxy)
+  run user code → auto-call safe top-level functions if stdout is empty
+  still no stdout line? → "✓ Module executed cleanly (exit code 0) — verified exports: …"
+  done("0")  |  throw → stderr + done("1")
+```
+
 ### Pipeline C — Summon (`ControlPanel` → `/api/github`)
 
 ```
 URL ─ parseGitHubUrl (client pre-check) ─ POST {url} ─ parseGitHubUrl (server)
-  file?  → fetchRaw(rawUrl)
+  file (blob | raw | raw host)?
+        → resolveExactFile: for split in 1..n-1: Contents API(ref = seg[0..split), path = rest)
+          404 → next split ; file payload → toFileRef ; none → 404 "File not found…"
+        → fetchRaw(download_url)
   dir?   → resolveDefaultRef → BFS contents API (≤40 dirs, ≤300 entries)
            → isSourceEntry + rankEntry → toFileRef → fetchRaw
 fetchRaw: https + raw.githubusercontent.com only, redirect:"manual", ≤2 hops,
@@ -112,7 +129,10 @@ ruby, php, bash, sql. Other languages skip to Paiza.IO and Piston.
 
 ### F3 — GitHub URL
 
-`file URL → raw fetch` and `repo/folder URL → default branch → breadth-first source file search → raw fetch`.
+`blob/raw/raw-host URL → exact-file resolution through the Contents API (every ref/path split, shortest first) → raw fetch`
+and `repo/folder URL → default branch → breadth-first source file search → raw fetch`.
+`/tree/` URLs still take the first segment as the ref. Because blob and raw URLs now always call the Contents API,
+unauthenticated GitHub rate limits (HTTP 403 → 429) apply to them; set `GITHUB_TOKEN` to raise the limit.
 
 ## Core TypeScript interfaces
 
@@ -169,13 +189,14 @@ type RunPurpose = "sandbox" | "smoke";
 type WorkerMsg = { kind: "stdout" | "stderr"; text: string } | { kind: "done"; text: "0" | "1" | "unavailable" };
 ```
 
-`lib/github.ts`: `GitHubFileRef`, `GitHubDirectoryRef`, `GitHubLocation`,
+`lib/github.ts`: `GitHubFileRef {owner, repo, ref, path, filename, rawUrl, ambiguousSegments?: string[]}`, `GitHubDirectoryRef`, `GitHubLocation`,
 `GitHubSummonSuccess {ok:true, code, owner, repo, ref, path, filename, language, lines}`,
 `GitHubSummonFailure {ok:false, message}`, `parseGitHubUrl()`, `parseGitHubFileUrl()`.
 
 `lib/diff.ts`: `DiffLine {kind: "same"|"removed"|"added"; text; oldLine: number|null; newLine: number|null}`, `diffLines()`, `diffStats()`.
 
-`lib/liveEngine.ts`: `LiveBug`, `LiveExorcism {code, engine, note, bugs}`, `LiveRewriteCheck`, `validateFullRewrite()`, `tryLiveExorcism()`.
+`lib/liveEngine.ts`: `LiveBug`, `LiveExorcism {code, engine, note, bugs}`, `LiveRewriteCheck`,
+`validateFullRewrite(original, candidate, language, baseline?)` (rejects a candidate that drops a repaired baseline line), `tryLiveExorcism()`.
 
 `lib/apiSigils.ts`: `ApiSigils {gemini, groq, openrouter}`, `API_SIGIL_HEADERS`, `API_SIGILS_STORAGE_KEY = "necrocode.api-sigils.v1"`.
 
@@ -216,7 +237,7 @@ seals at `(±2.75, ±1.58)`, `CONDUIT_Z -0.9`, `RELIC_SCALE 1.9`, `SKULL_Y 0.28`
 | `ApiSigilsModal` | `components/ApiSigilsModal.tsx` | BYOK key entry |
 | `BatSwarmOverlay` | `components/BatSwarmOverlay.tsx` | Page-wide bat silhouettes |
 | `WebGLBoundary` | `components/WebGLBoundary.tsx` | Error boundary and `supportsWebGL()` |
-| `NeonButton`, `ToggleButton`, `StatusPill`, `SigilFrame` | `components/*.tsx` | Present but not imported by the current page (see tasks, Epic 14) |
+| `NeonButton`, `ToggleButton`, `StatusPill`, `SigilFrame` | `components/*.tsx` | Present but not imported by the current page (see tasks, Epic 15) |
 
 ## Persistence
 
@@ -252,17 +273,21 @@ FX and audio toggles (`UiSettings`) live in React state and reset on reload.
 Each property is a statement that must hold for every input. File references name where it is enforced.
 
 - **P1 — Built-in engine always runs.** For every request that reaches `handle()`, `exorciseArtifact` runs before any network call. *Enforced:* `app/api/agent/stream/route.ts` (`baseReport`), `app/api/exorcise/route.ts`.
-- **P2 — Model output is never trusted.** A live rewrite reaches the user only after `usableCode` and `validateFullRewrite` pass and `exorciseArtifact` has re-scanned it; `fixed`, `remaining` and `healthAfter` come from that re-scan. *Enforced:* `lib/liveEngine.ts` (lines around `tryLiveExorcism`), stream route.
+- **P2 — Model output is never trusted.** A live rewrite reaches the user only after `usableCode` and `validateFullRewrite` pass (including the locked-baseline check) and `exorciseArtifact` has re-scanned it; `fixed`, `remaining` and `healthAfter` come from that re-scan, and the live engine name is shown only when the stream route's own `validateFullRewrite(..., baseReport.fixed)` passes. *Enforced:* `lib/liveEngine.ts` (`tryLiveExorcism`, `missingLockedLines`), `app/api/agent/stream/route.ts` (`liveAccepted`).
+- **P2b — Repairs are locked.** The model sees `baseReport.fixed`, and a candidate that omits any line the deterministic engine changed is rejected, so a model cannot undo a safe fix. *Enforced:* `missingLockedLines` in `lib/liveEngine.ts`, both exorcism routes.
+- **P2c — Repairs preserve behavior.** An assignment inside a condition is parenthesised, never turned into an equality test. *Enforced:* `explicitAssignmentEdits` in `lib/exorcist.ts`, `RULES` in `lib/analyzer.ts`, system prompt in `lib/liveEngine.ts`.
 - **P3 — Fixed means gone.** A fix is counted in `summary.fixed` only if its `id:line` is absent from `remaining`. *Enforced:* stream route `summary`.
 - **P4 — Edits are safe.** Applied edits have integer, in-range, non-overlapping spans and contain no backslash-letter escape. *Enforced:* `safeEdits`, `applyEdits` in `lib/exorcist.ts`.
 - **P5 — No shortening by truncation.** `meta.fullFile` is true only when the purified artifact has at least as many lines as the original, and placeholder text is rejected. *Enforced:* `/api/exorcise`, `PLACEHOLDER` in `lib/liveEngine.ts`.
 - **P6 — Keys stay out of payloads.** Sigils travel only in headers; `normalizeApiSigils` trims and caps to 600 chars; history and reports never contain them. *Enforced:* `lib/apiSigils.ts`, `lib/history.ts`, `lib/report.ts`.
-- **P7 — Real output only.** No stdout, stderr or exit code is synthesized. Only the smoke harness appends `ALL SMOKE TESTS PASSED`, and only for a successful `smoke` run. *Enforced:* `lib/runner.ts` header, `app/api/run/route.ts` offline path, `hooks/useCodeSandbox.ts`.
+- **P7 — Real output only.** No program stdout, stderr or exit code is synthesized. Two labelled status lines are produced by the tool, not by the program: `ALL SMOKE TESTS PASSED` (only for a successful `smoke` run) and `✓ Module executed cleanly (exit code 0) — verified exports: …` (only when a JS/TS/TSX run exited 0 with no stdout; the names come from real exports and declarations). Neither is printed after an error or a timeout. *Enforced:* `lib/runner.ts` header, `app/api/run/route.ts` offline path, `hooks/useCodeSandbox.ts`.
 - **P8 — Failure is a status, not output.** A timeout sets `status: "timeout"`; Pyodide unavailability posts `done "unavailable"` and is never printed. *Enforced:* `hooks/useCodeSandbox.ts`.
 - **P9 — Real program failures stop the chain.** In `/api/run`, a result with `ran: true` is returned as is. Only outages advance to the next provider. *Enforced:* `app/api/run/route.ts`.
 - **P10 — Every run is bounded.** Each runner path has a numeric deadline (see Anti-hang budget); no code path awaits an unbounded external call. *Enforced:* files in the budget table.
-- **P11 — Sealed JS sandbox.** Inside the JS worker, network globals throw and cannot be redefined. *Enforced:* `JS_WORKER_SOURCE` in `hooks/useCodeSandbox.ts`.
-- **P12 — GitHub fetch is host-pinned.** Only `api.github.com` and `raw.githubusercontent.com` over HTTPS are contacted, redirects are manual and capped, and files are never truncated. *Enforced:* `app/api/github/route.ts`, `lib/github.ts`.
+- **P11 — Sealed JS sandbox.** Inside the JS worker, network globals throw and cannot be redefined, and external packages are never executed: every non-React `require` returns a stub, so an import can neither reach the network nor crash the run. *Enforced:* `JS_WORKER_SOURCE` (`seal`, `moduleStub`) in `hooks/useCodeSandbox.ts`.
+- **P11b — Stubs are inert.** `moduleStub` returns `undefined` for `then`, so awaiting or returning a stub does not wait forever, and it memoises each name in a `Map`, so reading the same path twice returns the same stub. The 5000 ms worker watchdog still bounds any program that loops over stubs. *Enforced:* `moduleStub` in `hooks/useCodeSandbox.ts`, `LOCAL_TIMEOUT_MS`.
+- **P12 — GitHub fetch is host-pinned.** Only `api.github.com` and `raw.githubusercontent.com` over HTTPS are contacted, redirects are manual and capped, and files are never truncated. `resolveExactFile` builds only Contents API URLs for the owner and repo that passed `OWNER_RE` and `REPO_RE`, and accepts only a `download_url` on `raw.githubusercontent.com`. *Enforced:* `app/api/github/route.ts` (`resolveExactFile`, `toFileRef`), `lib/github.ts`.
+- **P12b — Exact file or none.** A blob or raw URL resolves to the file at the first ref/path split that the Contents API confirms as a `file`, or answers 404; it never falls back to guessing another file. *Enforced:* `resolveExactFile`.
 - **P13 — Seal status mirrors events.** A seal changes only when an `AgentEvent` carries its `stage` and `nodeStatus`. *Enforced:* `lib/useAgentStream.ts`, `AgentCanvas.tsx`.
 - **P14 — Single aura source.** Aura is computed only by `auraFromState`. *Enforced:* `lib/aura.ts`, `app/page.tsx`.
 - **P15 — Diff is lossless.** Concatenating `same` and `removed` lines reproduces the (normalized) original; `same` and `added` reproduces the purified text. *Enforced:* `lib/diff.ts`.
@@ -296,9 +321,13 @@ Each property is a statement that must hold for every input. File references nam
 | `// summon kiro` easter egg | Not implemented |
 | Persisted FX and audio settings | In-memory only |
 | `.glass-strip*`, `.sigil-corner`, `.rune-border`, `.horror-panel` CSS | Referenced by `SigilFrame.tsx` and `ApiSigilsModal.tsx` but not defined in `app/globals.css` or `tailwind.config.ts` |
+| Branch names with `/` are never resolved | Resolved for `/blob/`, `/raw/` and raw-host URLs (`resolveExactFile`); still unresolved for `/tree/` URLs |
+| Sandbox rejects any import except React | Non-React imports resolve to inert Proxy stubs; React keeps its shim |
+| `assignment-in-condition` fix is `==`/`===` | Parenthesises the assignment to keep runtime behavior |
+| Live model receives the original code | Receives the repaired baseline and may not revert it |
 
 ## Testing strategy
 
 The repository has no automated test suite and this spec adds none. Verification is
 `npm run lint`, `npx tsc --noEmit`, `npm run build`, and the manual scenarios in `README.md`.
-Properties P1–P18 are written so they can become property-based tests later.
+Properties P1–P18 (plus P2b, P2c, P11b, P12b) are written so they can become property-based tests later.

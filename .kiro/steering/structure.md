@@ -50,6 +50,7 @@ DEVPOST_SUBMISSION.md  README.md  LICENSE (MIT)
 - Import with the `@/` alias.
 - New shared types go in `lib/types.ts`. Component-local prop interfaces stay in the component.
 - New runtimes: add to `RUNNER_LANGUAGES` (`lib/languages.ts`), then `WANDBOX_COMPILERS` / `PISTON_LANGUAGES` (`lib/runner.ts`), `specFor` (`lib/hostRunner.ts`), `FLAVORS` (`lib/analyzer.ts`), `familyFor` (`lib/exorcist.ts`), signatures in `lib/languages.ts`. Update the language count in README, spec and Devpost.
+- New GitHub URL forms: update `parseGitHubUrl` (`lib/github.ts`), `resolveExactFile` / `findBestFile` (`app/api/github/route.ts`), Requirement 9 and `design.md` Pipeline C.
 - New SSE fields: update `AgentEvent`, `buildScript`, `lib/useAgentStream.ts`, and `design.md`.
 
 ## Kiro artifacts
